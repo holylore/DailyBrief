@@ -1,111 +1,88 @@
-# DailyDigest: a morning news brief from RSS to Telegram
-**Why I built it**
+# DailyBrief
 
-I stopped reading news a while ago, but I still felt I was missing current events. Traditional media felt sensational and rarely neutral. News apps added paywalls and endless scrolling. 
+DailyBrief is three automated workflows that read yesterday's news and send a short, tailored brief to Telegram every morning. One workflow covers world news and geopolitics. One covers tech and AI. One covers finance, and it also includes FinancialAnalyst, a Telegram bot that checks the figures of individual companies.
 
-I also tried Inoreader, but I could not keep up with everything. I was chasing notifications instead of information. 
+## Introduction
 
-So I built DailyDigest. I can read the digest in five minutes, and I no longer start my day scrolling.
+I noticed I was falling behind. I felt I needed to keep up with what was new, but traditional news did not satisfy me. Most news apps push paywalls and endless scrolling, and the front page is built to hold your attention, not to inform you.
 
-**What it does**
+So I built a system that reads the sources for me. Every morning, three workflows run in sequence. Each one collects the previous day's articles from a fixed list of trusted publishers, selects the most relevant ones, reads them, and sends a short summary to Telegram.
 
-Every morning, an n8n workflow collects items from ten RSS sources, selects them in code, groups them into five sections, and sends a short brief to a Telegram group. The code decides what gets in. The language model only rewrites the selected items. It does not choose them.
+It is built around three things I care about:
 
-<img width="582" height="180" alt="Screenshot 2026-10-18 105618" src="https://github.com/user-attachments/assets/b8366bb5-433b-45ab-8a22-95aa96e9f915" />
+- **No political bias.** The sources are international publishers, and the summaries report what the article says without adding opinion.
+- **Tailored to my interests.** The code decides what gets in, using keywords I chose and a watchlist of companies I follow. A language model never decides what is important.
+- **No scrolling.** I read a few short messages in the morning and I am done.
 
+The system saves me about 30 minutes per workflow per day, my own estimate. That is roughly 90 minutes a day across all three.
 
-The n8n workflow, from Schedule Trigger to Telegram.
+## How it works
 
+The three workflows share one core. It works in two passes, so the language model only reads what matters.
 
-**How it’s built**
+1. **Collect.** A schedule starts the workflow. It downloads the RSS feeds and converts them into structured data.
+2. **Select on titles and short summaries.** The code keeps only the articles published the previous day. It drops items that match a noise list, such as sports. It scores each remaining item by keyword, and a title match counts double. It removes duplicates and any story already sent in the last five days. Then it keeps the top items for each section, up to a set quota.
+3. **Open and read.** For the items that survived, the workflow opens each article and reads the main text. Only these few articles are opened, which keeps the run quick.
+4. **Summarise.** A local model writes a short summary from the article text. It keeps every number, date, and name exactly as written. If the article cannot be read, it uses the feed's short description. If that is missing too, it uses the title.
+5. **Send.** The sections are packed into messages and sent to Telegram. A final step records what was sent, so the same story does not come back.
 
-- Schedule Trigger starts the workflow each morning.
+Each workflow covers the previous day, on this schedule (Europe/Rome):
 
-- RSS Feed and RSS Loop fetch the ten sources.
+| Workflow | Runs at | Sections (maximum items) |
+|---|---|---|
+| DailyDigest | 00:00 | Global Geopolitics (6), Europe & Italy (6), Taiwan & East Asia (4) |
+| DailyFinance | 01:00 | Institutional Finance (3), Market Sentiment (4), Watchlist Companies (5) |
+| DailyTech | 02:00 | Europe Tech & Startups (4), AI Labs & Industry (6), Tools & Automation (2) |
 
-- XML to JSON converts the feeds to structured data.
+*Each newsletter has its own dedicated chat. DailyDigest has a group shared with some friends, and the other two are personal chats with the bots.*
 
-- A Code node filters by recency (articles older than 36 hours are dropped; 7 days for the arts sources, due to their different publishing timelines), removes banned terms (such as sports, which I do not follow), scores items by keyword, and keeps up to 7 items per section. Items are kept by highest score, and ties are decided by recency.
+DailyTech has one extra step. Its AI newsletter arrives as one email with several stories inside, so the parser splits it into separate items before they are scored.
 
-- A Basic LLM Chain (Mistral) rewrites each selected item as one sentence, keeping the source name.
+**FinancialAnalyst** is part of the DailyFinance workflow. It is in alpha. To use it, send a company ticker to the Telegram bot. It checks the company's latest annual filing and replies with profitability, cash flow, debt, and safety figures. Each figure shows its period and source, and any missing data is marked as not reported. Banks get a short message only, because the industrial metrics do not apply to them. The bot reports figures. It does not tell you to buy or sell anything.
 
-- Telegram sends the brief.
+### Workflow layouts
 
-**Tools and why:**
+DailyDigest and DailyTech share the same layout:
 
-- n8n: visual workflows that are easy to inspect and debug. Self-hosted through Docker Desktop, with no monthly fees.
+![DailyDigest and DailyTech workflow layout](DailyDigest%20Images/DailyDigest_Tech.png)
 
-- RSS: free, structured, and needs no API key for the sources.
+DailyFinance includes the FinancialAnalyst branch:
 
-- Mistral: Cloud API, free tier, which is rate-limited. Used only for rewriting, so the model’s role stays small.
+![DailyFinance workflow layout](DailyDigest%20Images/DailyFinance.png)
 
-- Telegram: readable on the phone, with no extra app for the reader.
+## Stack
 
-All the sources and tools are used on **free plans**. The setup was time-consuming and needs manual maintenance. 
+- **n8n (hosted via Docker):** runs the three workflows, the scheduling, and the error handling.
+- **Ollama with Gemma 4 (e4b):** runs locally on my laptop and writes the summaries.
+- **Telegram:** the place where the briefs arrive and where FinancialAnalyst receives its commands.
+- **RSS feeds:** the sources. They come from internationally recognized publishers, chosen for their reliability.
+- **A local screening service:** reads annual company filings for FinancialAnalyst.
 
-I had to change some of my habits so the workflow runs reliably. Free plans were crucial given my situation. 
+## Workflow files
 
-The obvious upgrade would be a paid VPS, which would remove the maintenance problem and keep the workflow running 24/7.
+The workflow exports are in the `workflows/` folder. Import them into n8n to run the same architecture yourself:
 
-**The code**
+- `workflows/DailyDigest_sanitized.json`
+- `workflows/DailyTech_sanitized.json`
+- `workflows/DailyFinance_sanitized.json`
 
-The Code node is in code/digest_code_node.js. Its purpose is to decide what gets in. It has four parts:
+Credentials and IDs are replaced with placeholders such as `{{TELEGRAM_CHAT_ID}}` and `{{SCREENING_SERVICE_TOKEN}}`. Set your own values in n8n before activating the workflows.
 
-- Settings: time windows, per-section cap, and text length. These are the knobs to tune.
+## Limitations
 
-- Feeds: the list of sources, each assigned to a section. EconomyUp articles are assigned to Tech or Europe depending on their keywords.
+DailyBrief runs on a fully free stack. Every feature works as planned, with no compromises in what it produces. The trade-off is in how reliably it runs, not in what it can do.
 
-- Scoring: each section has its own keyword list. The arts sources have separate lists: Atlas Obscura uses curiosity terms, and Animenomics uses anime business terms. Articles with more matching keywords rank higher.
+Everything is hosted on my laptop. If the laptop sleeps, no brief is sent until it wakes up. The summaries are also generated on the laptop, so a slow machine means slower briefs. Free RSS feeds can change address or stop working without warning. Those are conscious decisions, made for my situation. They are not oversights. They can be fixed with paid tools:
 
-- Output: sorts each section, keeps the top items, and adds a debug record showing how many items were received, kept, and skipped, and why.
+- **A VPS (a server rented online)** to run the workflows 24/7, without relying on a laptop.
+- **A paid hosted model API** for faster and more consistent summaries.
+- **A paid news API** for sources that RSS does not cover well.
 
-Scoring orders items; it does not remove them. Removal happens through the age filter, the banned-word filter, and the per-section cap.
+Other limitations:
 
-**A note on how this was built:** 
-
-I did not write this code. An AI wrote it, and I acted as the supervisor: I defined the goal and the rules, tested each version against the real output, and corrected what did not work. 
-
-The code is shared so that reviewers can judge it and suggest improvements.
-
-**Sources**
-
-- BBC News (world)
-
-- Reuters, via a Google News search for reuters.com. I could not find a public Reuters RSS feed. 
-
-- EconomyUp (Italian startups and business; assigned to Europe or Tech by keyword) |
-
-- Euronews
-
-- Stratechery
-
-- Import AI
-
-- AI Rundown, via Kill the Newsletter (an email-to-feed bridge)
-
-- Focus Taiwan (CNA)
-
-- Atlas Obscura
-
-- Animenomics
-
-**Limitations**
-The model can paraphrase. Check the source link before acting on an item.
-
-Source matching uses text in article links. A feed that changes its domain will be misattributed or dropped.
-
-Keyword scoring orders items; it does not judge quality.
-
-Arts sources publish less often, so their window is 7 days.
-
-The system is recent, and some fine-tuning is still needed.
-
-**Links - Feel free to reach out**
-
-Linkedin: https://linkedin.com/in/lorenzopardini
-
-Kaggle: https://www.kaggle.com/lorenzopardini
-
-Telegram group: https://t.me/+JMDqw4_7ji1lYjA0
-
-Lovable portfolio: https://lorenzopardini.lovable.app
+- **Keyword scoring ranks articles. It does not judge their quality.** The tailoring depends on keyword lists that I maintain by hand.
+- **The model can paraphrase inaccurately.** Open the source link before acting on anything in a brief.
+- **Some sources publish rarely.** On a quiet day, a section may be empty, and the brief says so.
+- **The three workflows share filter code, copied rather than imported.** A change to the filters has to be made in each workflow. A shared module is planned.
+- **FinancialAnalyst is in alpha.** It covers non-bank companies only, and it uses annual filings, not quarterly data.
+- **The finance content is information, not advice.** Nothing in DailyFinance recommends a trade.

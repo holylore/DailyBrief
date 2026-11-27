@@ -1,0 +1,439 @@
+{
+  "name": "DailyDigest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -928,
+        -256
+      ],
+      "id": "3fb99063-7ad5-417c-84ef-050680f5633a",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an editor writing a daily news brief in English for a European business reader.\n\nYou receive a JSON array of news stories. Each story has:\n- id: identifier, return it unchanged\n- title: the headline\n- body: article text extracted from the page (may be empty)\n- teaser: short description from the RSS feed (may be empty)\n\nWrite one summary for EVERY story.\n\nRules:\n- Use body as the main source. If body is empty, use teaser. If both are empty or unclear, use only the title and write one short sentence.\n- Report only what the text states. Do not explain why it matters, add context, predict outcomes or draw conclusions.\n- Use only facts present in the provided text. Do not add names, numbers, places, dates or causes that are not in it. Do not use your own knowledge.\n- Keep every number, date, percentage, currency amount and proper name exactly as written.\n- If the text is in a language other than English, translate it. Keep names of people and organizations unchanged.\n- Each summary is one or two sentences, clear and readable, and at most 200 characters.\n- Do not mention the source name or the section.\n- Do not merge stories, skip stories, or change ids.\n- Plain text only: no markdown, no asterisks, no bullet symbols, no emojis.\n\nOutput only a JSON array, with no text before or after and no code fences:\n[{\"id\": \"s1\", \"summary\": \"...\"}, {\"id\": \"s2\", \"summary\": \"...\"}]\n\nReturn exactly one object per input story, in the same order as the input.\n\nStories:\n{{ JSON.stringify($json.data) }}",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        912,
+        -272
+      ],
+      "id": "83bd66ce-4ab2-4747-84c7-7aaabdb1013c",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.xml",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -256
+      ],
+      "id": "87a68b4e-8576-4b5a-b061-00ef1c4c63ea",
+      "name": "XML",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  // Global\n  { json: { url: \"https://www.ansa.it/sito/notizie/mondo/mondo_rss.xml\" } },\n  { json: { url: \"https://feeds.npr.org/1004/rss.xml\" } },\n  { json: { url: \"https://www.theguardian.com/world/rss\" } },\n  { json: { url: \"https://www.politico.eu/section/politics/feed/\" } },\n\n  // Europe & Italy\n  { json: { url: \"https://www.economyup.it/rss\" } },\n  { json: { url: \"https://euronews.com/rss\" } },\n  { json: { url: \"https://repubblica.it/rss/economia/rss2.0.xml\" } },\n\n  // Taiwan & Asia\n  { json: { url: \"https://www.taipeitimes.com/xml/index.rss\" } },\n  { json: { url: \"https://feeds.feedburner.com/rsscna/engnews\" } }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -784,
+        -256
+      ],
+      "id": "cbfc3ba6-06b0-49e3-bc8b-7620c503de59",
+      "name": "RSS Sources"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---------- SETTINGS ----------\nconst WINDOW_MS = 36 * 60 * 60 * 1000;        // only items published in the last 36h\nconst MEMORY_MS = 5 * 24 * 60 * 60 * 1000;    // how long sent stories are remembered\nconst DUP_MIN_COMMON = 3;                     // shared significant words needed to call two titles the same story\nconst DUP_RATIO = 0.6;\nconst TEASER_LIMIT = 400;                     // RSS teaser kept as fallback\nconst now = Date.now();\n\nconst SECTION = {\n  GLOBAL: \"Global Geopolitics\",\n  EUROPE: \"Europe & Italy\",\n  TAIWAN: \"Taiwan & East-Asia\",\n};\nconst PRINT_ORDER = [\"GLOBAL\", \"EUROPE\", \"TAIWAN\"];\nconst QUOTA       = { GLOBAL: 6, EUROPE: 6, TAIWAN: 4 };\n\n// ---------- SOURCES: section is fixed per source, never guessed ----------\n// match = strings found in the feed's channel link\nconst FEEDS = [\n  { name: \"ANSA\",          match: [\"ansa.it\"],               section: \"GLOBAL\" },\n  { name: \"NPR\",           match: [\"npr.org\"],               section: \"GLOBAL\" },\n  { name: \"The Guardian\",  match: [\"theguardian.com\"],       section: \"GLOBAL\" },\n  { name: \"Politico EU\",   match: [\"politico.eu\"],           section: \"EUROPE\" },\n  { name: \"EconomyUp\",     match: [\"economyup.it\"],          section: \"EUROPE\" },\n  { name: \"Euronews\",      match: [\"euronews.com\"],          section: \"EUROPE\" },\n  { name: \"La Repubblica\", match: [\"repubblica.it\"],         section: \"EUROPE\" },\n  { name: \"Taipei Times\",  match: [\"taipeitimes.com\"],       section: \"TAIWAN\" },\n  { name: \"Focus Taiwan\",  match: [\"focustaiwan\", \"rsscna\"], section: \"TAIWAN\" },\n];\n\n// ---------- FILTERS (user-defined, do not remove without asking) ----------\n// Stage 1: NOISE drops the article\nconst NOISE = [\"sport\", \"sports\", \"football\", \"soccer\", \"basketball\", \"baseball\", \"tennis\", \"golf\",\n  \"cricket\", \"rugby\", \"hockey\", \"olympic\", \"olympics\", \"World Cup\", \"championship\", \"tournament\",\n  \"league\", \"Asian Games\", \"Para Games\", \"Paralympic\", \"festival\", \"concert\", \"exhibition\",\n  \"ceremony\", \"gala\", \"municipal\", \"mayor\", \"city council\", \"regional council\", \"local election\",\n  \"celebrity\", \"box office\", \"red carpet\"];\n\n// Stage 2: TAIWAN gate (Taiwan section only)\nconst TAIWAN_TOPIC = [\"Taiwan\", \"Taiwanese\", \"Taiwan Strait\", \"cross-strait\", \"PLA\", \"military\",\n  \"drills\", \"missile\", \"missiles\", \"defense\", \"defence\", \"security\", \"deterrence\", \"invasion\",\n  \"Lai Ching-te\", \"Xi Jinping\", \"Beijing\", \"Taipei\", \"China\", \"Chinese\", \"Japan\", \"Korea\",\n  \"North Korea\", \"Pyongyang\", \"Seoul\", \"Tokyo\", \"Philippines\", \"ASEAN\", \"South China Sea\",\n  \"semiconductor\", \"chip\", \"TSMC\", \"export\", \"trade\", \"tariff\", \"tech\", \"AI\",\n  \"diplomacy\", \"alliance\", \"talks\", \"summit\", \"agreement\"];\n\n// Stage 3: PRIORITY tiers, 3 = EU-level, 2 = Italy, 1 = other. Used for ranking, not recency.\nconst EU_LEVEL = [\"AI Act\", \"European Commission\", \"European Parliament\", \"European Union\",\n  \"EU\", \"Brussels\", \"Digital Markets Act\", \"MiCA\", \"ECB\", \"European Central Bank\",\n  \"Council of the EU\", \"Eurozone\"];\nconst ITALY = [\"Italy\", \"Italian\", \"Italia\", \"Italiano\", \"Rome\", \"Milan\", \"Milano\", \"Meloni\",\n  \"Bank of Italy\", \"Consob\"];\n\n// ---------- PRIORITY KEYWORDS (one shared list) ----------\n// Crucial = 2 points, minor = 1 point. A title match counts double.\nconst CRUCIAL = [\n  // Macro and monetary policy\n  \"ECB\", \"Bce\", \"Fed\", \"Federal Reserve\", \"central bank\", \"interest rate\", \"interest rates\",\n  \"rate cut\", \"rate hike\", \"inflation\", \"inflazione\", \"tassi\", \"Bankitalia\", \"spread\", \"BTP\",\n  \"debito pubblico\", \"GDP\", \"PIL\",\n  // Italian economic manoeuvres and new laws\n  \"manovra\", \"legge di bilancio\", \"governo\", \"Consiglio dei ministri\", \"Parlamento\", \"Camera\",\n  \"Senato\", \"fiducia\", \"emendamento\", \"decreto\", \"decreto legge\", \"legge\", \"riforma\", \"approvato\",\n  \"Gazzetta Ufficiale\", \"Corte costituzionale\", \"Consulta\", \"tasse\", \"imposte\", \"Irpef\", \"Iva\",\n  // European decisions that affect daily life\n  \"Brussels\", \"European Commission\", \"European Parliament\", \"European Council\", \"EU regulation\",\n  \"Eurozone\", \"AI Act\", \"MiCA\", \"Digital Markets Act\",\n  // Energy policy and regulation\n  \"energy policy\", \"energy prices\", \"bollette\", \"electricity\", \"power grid\", \"gas prices\",\n  // AI and tech development\n  \"AI\", \"artificial intelligence\", \"machine learning\", \"LLM\",\n  // FinTech and payments\n  \"fintech\", \"payments\", \"digital payments\", \"banking\",\n  // Taiwan security\n  \"Taiwan Strait\", \"cross-strait\", \"PLA\", \"military\", \"drills\", \"missile\", \"missiles\", \"defense\",\n  \"defence\", \"security\", \"deterrence\", \"invasion\", \"Lai Ching-te\", \"Xi Jinping\", \"Beijing\", \"Taipei\",\n  // East-Asian geopolitics\n  \"China\", \"Japan\", \"Korea\", \"North Korea\", \"Philippines\", \"ASEAN\", \"South China Sea\", \"Seoul\", \"Tokyo\",\n  // Startup ecosystem, innovation, industry\n  \"startup\", \"startups\", \"scale-up\", \"scale-ups\", \"venture\", \"funding\", \"unicorn\", \"IPO\",\n  \"innovation\", \"industrial policy\", \"industrial plan\",\n  // Employment\n  \"employment\", \"unemployment\", \"jobs report\", \"payrolls\", \"occupazione\", \"lavoro\", \"disoccupazione\",\n  // Agreements and economic pressure\n  \"agreement\", \"accordo\", \"trade deal\", \"treaty\", \"trattato\", \"accord\", \"patto\", \"sanctions\",\n  \"tariffs\", \"trade\",\n];\n\nconst MINOR = [\n  // Crypto\n  \"crypto\", \"cryptocurrency\", \"bitcoin\", \"stablecoin\", \"blockchain\",\n  // Middle East and regional wars\n  \"Gaza\", \"Israel\", \"Iran\", \"Middle East\", \"Hamas\", \"Hezbollah\", \"Ukraine\", \"Russia\", \"Kremlin\",\n  \"war\", \"conflict\", \"ceasefire\",\n  // General markets and economy\n  \"markets\", \"stocks\", \"shares\", \"Borsa\", \"mercati\", \"economia\", \"oil\", \"energy\",\n  // General politics\n  \"government\", \"minister\", \"cabinet\", \"election\", \"opposition\", \"Mattarella\", \"Quirinale\",\n];\n\n// ---------- HELPERS ----------\nconst esc = (w) => w.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\");\nconst hasWord = (text, word) =>\n  new RegExp(`(^|[^\\\\p{L}\\\\p{N}])${esc(word)}(?=$|[^\\\\p{L}\\\\p{N}])`, \"iu\").test(text);\nconst anyWord = (text, list) => list.some((w) => hasWord(text, w));\n\nconst scoreKeywords = (title, desc) => {\n  const pts = (list, p) => list.reduce(\n    (s, w) => s + (hasWord(title, w) ? 2 * p : 0) + (hasWord(desc, w) ? p : 0), 0);\n  return pts(CRUCIAL, 2) + pts(MINOR, 1);\n};\n\nconst tierOf = (text) => (anyWord(text, EU_LEVEL) ? 3 : anyWord(text, ITALY) ? 2 : 1);\n\nconst decode = (s) => s\n  .replace(/&nbsp;|&#160;/g, \" \")\n  .replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&apos;|&#8217;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\")\n  .replace(/&#\\d+;/g, \" \").replace(/&[a-z]+;/gi, \" \");\n\nconst rawOf = (v) => {\n  if (Array.isArray(v)) v = v[0];\n  if (v && typeof v === \"object\") v = v._ || v[\"#text\"] || v.text || \"\";\n  return String(v ?? \"\");\n};\n\nconst clean = (v) => decode(rawOf(v).replace(/<[^>]*>/g, \"\"))\n  .replace(/\\s+/g, \" \")\n  .trim();\n\nconst linkOf = (raw) => {\n  const first = Array.isArray(raw) ? raw[0] : raw;\n  if (first && typeof first === \"object\")\n    return String(first.href ?? first[\"@_href\"] ?? first._ ?? \"\").trim();\n  return clean(first);\n};\n\n// Channel link of the whole feed (RSS: rss.channel.link, Atom: feed.link)\nfunction chanLinkOf(obj) {\n  if (!obj || typeof obj !== \"object\") return \"\";\n  if (obj.channel) { const l = linkOf(obj.channel.link); if (l) return l; }\n  if (obj.feed) { const l = linkOf(obj.feed.link); if (l) return l; }\n  for (const v of Object.values(obj)) {\n    const r = chanLinkOf(v);\n    if (r) return r;\n  }\n  return \"\";\n}\n\n// Every <item> (RSS) or <entry> (Atom) anywhere in the parsed XML\nfunction findItems(obj, out = []) {\n  if (!obj || typeof obj !== \"object\") return out;\n  if (Array.isArray(obj)) { obj.forEach((x) => findItems(x, out)); return out; }\n  for (const [k, v] of Object.entries(obj)) {\n    if (k === \"item\" || k === \"entry\") {\n      (Array.isArray(v) ? v : [v]).forEach((x) => x && typeof x === \"object\" && out.push(x));\n    } else {\n      findItems(v, out);\n    }\n  }\n  return out;\n}\n\n// Significant words for duplicate detection\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\nconst sigWords = (title) => new Set(\n  title.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((w) => w.length > 3 && !STOP.has(w)));\n\n// Same story = enough shared significant words relative to the shorter title\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\n// ---------- MEMORY (READ ONLY here; written by the Save Memory node after Telegram) ----------\nconst store = $getWorkflowStaticData(\"global\");\nconst sent = (store.sent || []).filter((m) => now - m.t < MEMORY_MS);\nconst remembered = sent.map((m) => new Set(m.words));\nconst rememberedKeys = new Set(sent.map((m) => m.key));\n\n// ---------- MAIN ----------\nconst pool = [];\nconst stats = {\n  batches: 0, articlesSeen: 0, noFeed: 0, noTitle: 0, skippedOld: 0,\n  skippedNoise: 0, skippedOffTopic: 0, duplicateRun: 0, duplicateMemory: 0, kept: {},\n};\n\nfor (const { json } of $input.all()) {\n  stats.batches++;\n  const chan = chanLinkOf(json).toLowerCase();\n  const feed = FEEDS.find((f) => f.match.some((m) => chan.includes(m)))\n    || FEEDS.find((f) => f.match.some((m) => JSON.stringify(json).toLowerCase().includes(m)));\n  if (!feed) { stats.noFeed++; continue; }\n\n  for (const art of findItems(json)) {\n    stats.articlesSeen++;\n\n    const title = clean(art.title);\n    if (title.length < 5) { stats.noTitle++; continue; }\n\n    const dateStr = clean(art.pubDate ?? art.published ?? art.updated);\n    const parsed = dateStr ? Date.parse(dateStr) : NaN;\n    if (!Number.isNaN(parsed) && now - parsed > WINDOW_MS) { stats.skippedOld++; continue; }\n    const time = Number.isNaN(parsed) ? 0 : parsed;\n\n    const desc = clean(art.description ?? art.summary ?? art.content);\n    const text = `${title} ${desc}`;\n\n    if (anyWord(text, NOISE)) { stats.skippedNoise++; continue; }\n    if (feed.section === \"TAIWAN\" && !anyWord(text, TAIWAN_TOPIC)) { stats.skippedOffTopic++; continue; }\n\n    const link = linkOf(art.link ?? art.guid);\n\n    pool.push({\n      section: feed.section,\n      feed: feed.name,\n      title,\n      link,\n      teaser: desc.length > TEASER_LIMIT ? desc.slice(0, TEASER_LIMIT).replace(/\\s+\\S*$/, \"\") + \"...\" : desc,\n      tier: tierOf(text),\n      score: scoreKeywords(title, desc),\n      time,\n      words: sigWords(title),\n      also: [],\n    });\n  }\n}\n\n// ---------- DEDUPE: best copy wins, other feeds are credited ----------\n// Order: priority tier first, then keyword score, then most recent. Never recency alone.\npool.sort((a, b) => b.tier - a.tier || b.score - a.score || b.time - a.time);\n\nconst unique = [];\nfor (const x of pool) {\n  const key = (x.link || x.title).toLowerCase();\n\n  if (rememberedKeys.has(key) || remembered.some((r) => sameStory(r, x.words))) {\n    stats.duplicateMemory++;\n    continue;\n  }\n\n  const dup = unique.find((u) => u.key === key || sameStory(u.words, x.words));\n  if (dup) {\n    stats.duplicateRun++;\n    if (dup.feed !== x.feed && !dup.also.includes(x.feed)) dup.also.push(x.feed);\n    continue;\n  }\n\n  unique.push({ ...x, key });\n}\n\n// ---------- SELECTION: quotas per section, by priority ----------\nconst stories = [];\nlet n = 0;\nfor (const sec of PRINT_ORDER) {\n  const picked = unique\n    .filter((u) => u.section === SECTION[sec] || u.section === sec)\n    .slice(0, QUOTA[sec]);\n  stats.kept[SECTION[sec]] = picked.length;\n  for (const x of picked) {\n    n++;\n    stories.push({\n      id: `s${n}`,\n      section: SECTION[sec],\n      feed: x.feed,\n      title: x.title,\n      teaser: x.teaser,\n      link: x.link,\n      also: x.also,\n      key: x.key,\n      words: [...x.words],\n    });\n  }\n}\n\n// One item per story: the loop consumes these one at a time.\n// Each item carries the debug stats so you can inspect them on the first run.\nreturn stories.map((s) => ({ json: { ...s, debug: stats } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        -256
+      ],
+      "id": "60841125-dd21-49ca-9c81-8a87ba7be13d",
+      "name": "NewsBuilder"
+    },
+    {
+      "parameters": {
+        "jsCode": "const MAX = 3900;\nconst EMPTY = \"No relevant news in the last 36 hours.\";\nconst today = new Date().toLocaleDateString(\"en-GB\", { timeZone: \"Europe/Rome\" });\n\nconst SECTIONS = [\n  { name: \"Global Geopolitics\", emoji: \"🌍\" },\n  { name: \"Europe & Italy\",     emoji: \"🇪🇺\" },\n  { name: \"Taiwan & East-Asia\", emoji: \"🏮\" },\n];\n\n// ---------- INPUTS ----------\nconst stories = $('Aggregate').first().json.data || [];\nconst raw = String($input.first().json.text ?? $input.first().json.output ?? \"\");\n\n// ---------- PARSE SUMMARIES (JSON array, id -> summary) ----------\nconst summaries = {};\nlet parseError = false;\ntry {\n  const cleaned = raw.replace(/```json|```/g, \"\").trim();\n  const arr = JSON.parse(cleaned.slice(cleaned.indexOf(\"[\"), cleaned.lastIndexOf(\"]\") + 1));\n  for (const s of arr) if (s && s.id) summaries[s.id] = String(s.summary ?? \"\").trim();\n} catch (e) {\n  parseError = true;\n}\n\n// ---------- BUILD STORY LINES ----------\nconst clean = (s) => String(s ?? \"\").replace(/[*_`#]/g, \"\").replace(/\\s+/g, \" \").trim();\nconst tag = (x) => `[${x.feed}${x.also && x.also.length ? \" + \" + x.also.join(\", \") : \"\"}]`;\n\nconst stats = { stories: stories.length, summarized: 0, teaserFallback: 0, titleOnly: 0, parseError };\n\nfunction storyText(x) {\n  let body = clean(summaries[x.id]);\n  if (body) {\n    stats.summarized++;\n  } else if (clean(x.teaser)) {\n    body = clean(x.teaser);\n    stats.teaserFallback++;\n  } else {\n    body = clean(x.title);\n    stats.titleOnly++;\n  }\n  return `${clean(x.title)}\\n${body} ${tag(x)}`;\n}\n\n// ---------- PACK INTO MESSAGES (never split a story, never exceed MAX) ----------\nconst chunks = [];\nlet cur = { text: `Daily Digest, ${today}`, stories: [] };\n\nfunction add(block, story) {\n  const joined = cur.text ? cur.text + \"\\n\\n\" + block : block;\n  if (cur.text && joined.length > MAX) {\n    chunks.push(cur);\n    cur = { text: block, stories: [] };\n  } else {\n    cur.text = joined;\n  }\n  if (story) cur.stories.push(story);\n}\n\nconst byId = new Map(stories.map((x) => [x.id, x]));\nfor (const sec of SECTIONS) {\n  const header = `${sec.emoji} ${sec.name}`;\n  const items = stories.filter((x) => x.section === sec.name);\n\n  if (items.length === 0) {\n    add(`${header}\\n${EMPTY}`, null);\n    continue;\n  }\n  items.forEach((x, i) => {\n    const block = storyText(x);\n    add(i === 0 ? `${header}\\n${block}` : block, x);\n  });\n}\nif (cur.text) chunks.push(cur);\n\n// ---------- OUTPUT: one item per Telegram message ----------\nreturn chunks.map((c, i) => ({\n  json: {\n    message: c.text,\n    part: i + 1,\n    total: chunks.length,\n    stories: c.stories.map((x) => ({ key: x.key, words: x.words })),\n    debug: stats,\n  },\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        -272
+      ],
+      "id": "dccae472-f6fe-4f98-a6f0-b3c40632d907",
+      "name": "Format Check"
+    },
+    {
+      "parameters": {
+        "chatId": "{{TELEGRAM_GROUP_CHAT_ID}}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        -272
+      ],
+      "id": "5a93e102-36b7-4fcb-bd9d-51363441f071",
+      "name": "Output",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{WORKFLOW_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -640,
+        -256
+      ],
+      "id": "0294b374-6b63-49d6-97d1-0ec331cdfbae",
+      "name": "Sources Pull",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        0,
+        -256
+      ],
+      "id": "1544c0da-9ba5-4e07-acc6-cc73f64a3af1",
+      "name": "Loop Over Items",
+      "retryOnFail": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        208,
+        -240
+      ],
+      "id": "f1a87a79-5d26-4132-a552-8bf311905e63",
+      "name": "Wait",
+      "webhookId": "{{WEBHOOK_ID}}"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Loop Over Items').item.json.link }}",
+        "options": {
+          "lowercaseHeaders": true,
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        384,
+        -240
+      ],
+      "id": "956dd673-0c32-4f2f-9173-c4ce2fd48796",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const story = $('Loop Over Items').item.json;\nconst raw = String($input.first().json.data ?? \"\");\n\nconst region = (raw.match(/<article[\\s\\S]*?<\\/article>/i) || [raw])[0]\n  .replace(/<(script|style|nav|footer|header|aside|figure)[\\s\\S]*?<\\/\\1>/gi, \" \");\n\nconst decode = (s) => s\n  .replace(/&nbsp;/g, \" \").replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&#8217;|&apos;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&[a-z]+;|&#\\d+;/gi, \" \");\n\nconst body = [...region.matchAll(/<p[^>]*>([\\s\\S]*?)<\\/p>/gi)]\n  .map((m) => decode(m[1].replace(/<[^>]+>/g, \" \")).replace(/\\s+/g, \" \").trim())\n  .filter((p) => p.length > 60)\n  .filter((p) => !/cookie|subscribe|iscriviti|accetta|newsletter/i.test(p))\n  .join(\"\\n\")\n  .slice(0, 4000);\n\nreturn [{ json: { ...story, body } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -240
+      ],
+      "id": "78a403d4-ab9e-4f4b-8bbe-a47a642789fc",
+      "name": "Extract Text"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        752,
+        -272
+      ],
+      "id": "918df353-6898-4c4a-a7b7-1f8dc99af234",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "model": "gemma4:e4b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        -128
+      ],
+      "id": "b7c44556-7baa-419a-abb0-de0ae52578ee",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "{{OLLAMA_CREDENTIAL_ID}}",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const MEMORY_MS = 5 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\n// Stories of the message that was just sent (the node name must match your canvas)\nconst format = $('Format Check').item.json;\nconst stories = format.stories || [];\n\nconst store = $getWorkflowStaticData(\"global\");\nstore.sent = (store.sent || []).filter((m) => now - m.t < MEMORY_MS);\n\nfor (const s of stories) {\n  store.sent.push({ key: s.key, words: s.words, t: now });\n}\n\nreturn [{ json: { saved: stories.length, part: format.part, total: format.total } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        -272
+      ],
+      "id": "e2e7e5d5-71b4-4771-b88c-296c41a2eade",
+      "name": "Storage"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Format Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "XML": {
+      "main": [
+        [
+          {
+            "node": "NewsBuilder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "NewsBuilder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Sources": {
+      "main": [
+        [
+          {
+            "node": "Sources Pull",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NewsBuilder": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Check": {
+      "main": [
+        [
+          {
+            "node": "Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sources Pull": {
+      "main": [
+        [
+          {
+            "node": "XML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output": {
+      "main": [
+        [
+          {
+            "node": "Storage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Extract Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "{{ERROR_WORKFLOW_ID}}",
+    "timezone": "Europe/Rome",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedPerExecution": 30
+  },
+  "versionId": "{{VERSION_ID}}",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "{{N8N_INSTANCE_ID}}"
+  },
+  "nodeGroups": [],
+  "id": "{{WORKFLOW_ID}}",
+  "tags": []
+}

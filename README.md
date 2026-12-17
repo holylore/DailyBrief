@@ -44,11 +44,11 @@ DailyTech has one extra step. Its AI newsletter arrives as one email with severa
 
 DailyDigest and DailyTech share the same layout:
 
-![DailyDigest and DailyTech workflow layout](DailyDigest%20Images/DailyDigest_Tech.png)
+![DailyDigest and DailyTech workflow layout](images/DailyDigest_Tech.png)
 
 DailyFinance includes the FinancialAnalyst branch:
 
-![DailyFinance workflow layout](DailyDigest%20Images/DailyFinance.png)
+![DailyFinance workflow layout](images/DailyFinance.png)
 
 ## Stack
 
@@ -57,6 +57,25 @@ DailyFinance includes the FinancialAnalyst branch:
 - **Telegram:** the place where the briefs arrive and where FinancialAnalyst receives its commands.
 - **RSS feeds:** the sources. They come from internationally recognized publishers, chosen for their reliability.
 - **A local screening service:** reads annual company filings for FinancialAnalyst.
+
+## Prerequisites
+
+Self-hosted n8n on Docker: run `docker run -d -p 5678:5678 n8nio/n8n` to start the instance.
+
+Large language model: summaries can be generated with any compatible provider (Ollama, Gemma, OpenAI, Anthropic, etc.). Set your preferred model and API key in the n8n workflow settings.
+
+Telegram bot: Create a bot via `@BotFather`, obtain a token, and set `{{TELEGRAM_BOT_TOKEN}}` and `{{TELEGRAM_CHAT_ID}}` in n8n.
+
+RSS sources: Define the list of publisher RSS feeds in the n8n workflow setup. These are internationally recognized publishers chosen for reliability.
+
+Required credentials/placeholders: `{{TELEGRAM_BOT_TOKEN}}`, `{{TELEGRAM_CHAT_ID}}`, `{{SCREENING_SERVICE_TOKEN}}`. Set your own values in n8n before activating the workflows. Never commit real values.
+
+| Name | Where to get it | Example format | Never commit real value |
+|---|---|---|---|
+| Telegram Bot Token | @BotFather | `123456:ABC-DEF1234ghIkl-zyx57RlMt8G4Ss1b4` | ✅ |
+| Telegram Chat ID | Your Telegram personal/chat group | `123456789` | ✅ |
+| Screening Service Token | Your screening service | `abcdef123456` | ✅ |
+| LLM Provider/API Key | Your preferred AI service | `sk-...` or `ollama:gemma` | ✅ |
 
 ## Workflow files
 

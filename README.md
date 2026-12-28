@@ -49,13 +49,17 @@ After each daily brief, a short rating message lists the top stories with 👍 a
 
 ### Workflow layouts
 
-DailyDigest and DailyTech share the same layout:
+DailyTech layout (DailyDigest uses the same layout, plus the weight-approval branch on the rating trigger):
 
-![DailyDigest and DailyTech workflow layout](images/DailyDigest_Tech.png)
+![DailyTech workflow layout](images/DailyTech.png)
 
 DailyFinance includes the FinancialAnalyst branch:
 
 ![DailyFinance workflow layout](images/DailyFinance.png)
+
+WeeklyDigest writes the Sunday recap and proposes keyword weight changes:
+
+![WeeklyDigest workflow layout](images/WeeklyDigest.png)
 
 ## Stack
 

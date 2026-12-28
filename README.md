@@ -1,12 +1,12 @@
 # DailyBrief
 
-DailyBrief is three automated workflows that read yesterday's news and send a short, tailored brief to Telegram every morning. One workflow covers world news and geopolitics. One covers tech and AI. One covers finance, and it also includes FinancialAnalyst, a Telegram bot that checks the figures of individual companies.
+DailyBrief is four automated workflows. Three read yesterday's news and send a short, tailored brief to Telegram every morning: one covers world news and geopolitics, one covers tech and AI, and one covers finance, and it also includes FinancialAnalyst, a Telegram bot that checks the figures of individual companies. The fourth, WeeklyDigest, sends a weekly recap on Sunday evening and proposes small changes to my keyword weights based on my votes.
 
 ## Introduction
 
 I noticed I was falling behind. I felt I needed to keep up with what was new, but traditional news did not satisfy me. Most news apps push paywalls and endless scrolling, and the front page is built to hold your attention, not to inform you.
 
-So I built a system that reads the sources for me. Every morning, three workflows run in sequence. Each one collects the previous day's articles from a fixed list of trusted publishers, selects the most relevant ones, reads them, and sends a short summary to Telegram.
+So I built a system that reads the sources for me. Every morning, three daily workflows run in sequence. Each one collects the previous day's articles from a fixed list of trusted publishers, selects the most relevant ones, reads them, and sends a short summary to Telegram.
 
 It is built around three things I care about:
 
@@ -18,7 +18,7 @@ The system saves me about 30 minutes per workflow per day, my own estimate. That
 
 ## How it works
 
-The three workflows share one core. It works in two passes, so the language model only reads what matters.
+The three daily workflows share one core. It works in two passes, so the language model only reads what matters.
 
 1. **Collect.** A schedule starts the workflow. It downloads the RSS feeds and converts them into structured data.
 2. **Select on titles and short summaries.** The code keeps only the articles published the previous day. It drops items that match a noise list, such as sports. It scores each remaining item by keyword, and a title match counts double. It removes duplicates and any story already sent in the last five days. Then it keeps the top items for each section, up to a set quota.
@@ -33,12 +33,19 @@ Each workflow covers the previous day, on this schedule (Europe/Rome):
 | DailyDigest | 00:00 | Global Geopolitics (6), Europe & Italy (6), Taiwan & East Asia (4) |
 | DailyFinance | 01:00 | Institutional Finance (3), Market Sentiment (4), Watchlist Companies (5) |
 | DailyTech | 02:00 | Europe Tech & Startups (4), AI Labs & Industry (6), Tools & Automation (2) |
+| WeeklyDigest | Sunday 19:00 | Recap in five parts (Week in 5 lines, Digest, Tech, Finance, Worth your time) + weight proposals |
 
-*Each newsletter has its own dedicated chat. DailyDigest has a group shared with some friends, and the other two are personal chats with the bots.*
+*Each newsletter has its own dedicated chat. DailyDigest has a group shared with some friends, and the other two are personal chats with the bots. WeeklyDigest posts its recap to the DailyDigest group.*
 
 DailyTech has one extra step. Its AI newsletter arrives as one email with several stories inside, so the parser splits it into separate items before they are scored.
 
 **FinancialAnalyst** is part of the DailyFinance workflow. It is in alpha. To use it, send a company ticker to the Telegram bot. It checks the company's latest annual filing and replies with profitability, cash flow, debt, and safety figures. Each figure shows its period and source, and any missing data is marked as not reported. Banks get a short message only, because the industrial metrics do not apply to them. The bot reports figures. It does not tell you to buy or sell anything.
+
+### Feedback and WeeklyDigest
+
+After each daily brief, a short rating message lists the top stories with 👍 and 👎 buttons. Taps are saved in the `votes` table. Every story sent is also stored in the `articles` table, which the workflows read to skip stories already sent in the last five days.
+
+**WeeklyDigest** runs on Sunday at 19:00 and posts to the DailyDigest group. It reads the week's articles from `articles`, has the local model write notes on them, then writes a recap in five parts (Week in 5 lines, Digest, Tech, Finance, Worth your time) with a source link on every line. The recap is saved in `weekly_recaps`. It then looks at the week's votes and proposes at most 6 changes to the keyword weights, e.g. `AI: 1.00 → 1.20`. A keyword needs at least 2 votes in the week to move: each net vote is worth 0.1, the change is capped at 0.3, weights stay between 0.5 and 2.0, and an unvoted weight drifts back 10% toward 1.0. Each proposal has an approve button and a Skip button; approving writes the new weight to `keyword_weights`, which the daily scoring reads. Because each Telegram bot can have only one trigger, the button is handled by the DailyDigest workflow.
 
 ### Workflow layouts
 
@@ -52,8 +59,8 @@ DailyFinance includes the FinancialAnalyst branch:
 
 ## Stack
 
-- **n8n (hosted via Docker):** runs the three workflows, the scheduling, and the error handling.
-- **Ollama with Gemma 4 (e4b):** runs locally on my laptop and writes the summaries.
+- **n8n (hosted via Docker):** runs the four workflows, the scheduling, the Data Tables (`articles`, `votes`, `keyword_weights`, `weekly_recaps`) and the error handling.
+- **Ollama with qwen3.5:9b:** runs locally on my laptop and writes the summaries.
 - **Telegram:** the place where the briefs arrive and where FinancialAnalyst receives its commands.
 - **RSS feeds:** the sources. They come from internationally recognized publishers, chosen for their reliability.
 - **A local screening service:** reads annual company filings for FinancialAnalyst.
@@ -62,7 +69,9 @@ DailyFinance includes the FinancialAnalyst branch:
 
 Self-hosted n8n on Docker: run `docker run -d -p 5678:5678 n8nio/n8n` to start the instance.
 
-Large language model: summaries can be generated with any compatible provider (Ollama, Gemma, OpenAI, Anthropic, etc.). Set your preferred model and API key in the n8n workflow settings.
+Large language model: summaries can be generated with any compatible provider (Ollama, OpenAI, Anthropic, etc.). Set your preferred model and API key in the n8n workflow settings. The exports use `ollama/qwen3.5:9b` with thinking turned off.
+
+Data tables: create four n8n Data Tables named `articles`, `votes`, `keyword_weights` and `weekly_recaps`, with the columns the workflow nodes expect (see the Data Table nodes in the exports).
 
 Telegram bot: Create a bot via `@BotFather`, obtain a token, and set `{{TELEGRAM_BOT_TOKEN}}` and `{{TELEGRAM_CHAT_ID}}` in n8n.
 
@@ -84,8 +93,9 @@ The workflow exports are in the `workflows/` folder. Import them into n8n to run
 - `workflows/DailyDigest_sanitized.json`
 - `workflows/DailyTech_sanitized.json`
 - `workflows/DailyFinance_sanitized.json`
+- `workflows/WeeklyDigest_sanitized.json`
 
-Credentials and IDs are replaced with placeholders such as `{{TELEGRAM_CHAT_ID}}` and `{{SCREENING_SERVICE_TOKEN}}`. Set your own values in n8n before activating the workflows.
+Credentials and IDs are replaced with placeholders such as `{{TELEGRAM_CHAT_ID}}`, `{{SCREENING_SERVICE_TOKEN}}`, `{{TELEGRAM_CREDENTIAL_ID}}`, `{{OLLAMA_CREDENTIAL_ID}}`, `{{ERROR_WORKFLOW_ID}}`, `{{WORKFLOW_ID}}`, `{{WEBHOOK_ID}}`, `{{ARTICLES_TABLE_ID}}`, `{{VOTES_TABLE_ID}}`, `{{KEYWORD_WEIGHTS_TABLE_ID}}`, `{{WEEKLY_RECAPS_TABLE_ID}}`. Set your own values in n8n before activating the workflows.
 
 ## Limitations
 
@@ -102,6 +112,6 @@ Other limitations:
 - **Keyword scoring ranks articles. It does not judge their quality.** The tailoring depends on keyword lists that I maintain by hand.
 - **The model can paraphrase inaccurately.** Open the source link before acting on anything in a brief.
 - **Some sources publish rarely.** On a quiet day, a section may be empty, and the brief says so.
-- **The three workflows share filter code, copied rather than imported.** A change to the filters has to be made in each workflow. A shared module is planned.
+- **The three daily workflows share filter code, copied rather than imported.** A change to the filters has to be made in each workflow. A shared module is planned.
 - **FinancialAnalyst is in alpha.** It covers non-bank companies only, and it uses annual filings, not quarterly data.
 - **The finance content is information, not advice.** Nothing in DailyFinance recommends a trade.

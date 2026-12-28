@@ -2,65 +2,78 @@
   "name": "DailyFinance",
   "nodes": [
     {
-      "parameters": {
-        "jsCode": "const msg = $input.first().json.message || {};\nconst text = String(msg.text || \"\").trim();\n\n// Known tickers accepted by the service. Add any new holding here.\nconst KNOWN = [\"NVDA\", \"AMZN\", \"MSFT\", \"SPGI\", \"V\", \"JPM\", \"PG\", \"VST\",\n               \"AVGO\", \"UBER\", \"WKL\", \"AMP\", \"SPOT\"];\n\nconst upper = text.toUpperCase();\nconst words = upper.match(/\\b[A-Z]{1,6}\\b/g) || [];\nconst ticker = words.find(w => KNOWN.includes(w)) || \"\";\n\nreturn [{ json: { text, ticker, chat_id: msg.chat?.id } }];"
-      },
+      "id": "b3c778af-5307-40bd-b966-ed30a533c13f",
+      "name": "Deterministic Filter",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        832,
+        1216,
         -128
       ],
-      "id": "61776049-3b42-4d75-9ad1-90f9ad206363",
-      "name": "Deterministic Filter"
+      "parameters": {
+        "jsCode": "const msg = $input.first().json.message || {};\nconst text = String(msg.text || \"\").trim();\nif (!text) return [];   // ignore updates that are not a text message (rating button callbacks go to Parse Vote)\n\n// Known tickers accepted by the service. Add any new holding here.\nconst KNOWN = [\"NVDA\", \"AMZN\", \"MSFT\", \"SPGI\", \"V\", \"JPM\", \"PG\", \"VST\",\n               \"AVGO\", \"UBER\", \"WKL\", \"AMP\", \"SPOT\"];\n\nconst upper = text.toUpperCase();\nconst words = upper.match(/\\b[A-Z]{1,6}\\b/g) || [];\nconst ticker = words.find(w => KNOWN.includes(w)) || \"\";\n\nreturn [{ json: { text, ticker, chat_id: msg.chat?.id } }];"
+      }
     },
     {
-      "parameters": {
-        "chatId": "={{ $json.chat_id ?? $json.message?.chat?.id ?? {{TELEGRAM_CHAT_ID}} }}",
-        "text": "={{ $json.text ?? $json.message ?? \"Nothing to send.\" }}",
-        "additionalFields": {}
-      },
+      "id": "27a61496-116f-48ad-8fbd-d016f9ad9c96",
+      "name": "Output",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1408,
+        1808,
         -48
       ],
-      "id": "6650ef3e-fab7-457c-b618-d21039c9cfdc",
-      "name": "Output",
+      "parameters": {
+        "chatId": "={{ $json.chat_id ?? $json.message?.chat?.id ?? {{TELEGRAM_CHAT_ID}} }}",
+        "text": "={{ $json.text ?? $json.message ?? \"Nothing to send.\" }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "webhookId": "{{WEBHOOK_ID}}",
       "credentials": {
         "telegramApi": {
           "id": "{{TELEGRAM_CREDENTIAL_ID}}",
-          "name": "FinanceCopilot"
+          "name": "DailyFinance"
         }
       }
     },
     {
-      "parameters": {
-        "updates": [
-          "message",
-          "*"
-        ],
-        "additionalFields": {}
-      },
+      "id": "7ad1e231-a6fa-46cc-badf-837adc68b37a",
+      "name": "Telegram Trigger",
       "type": "n8n-nodes-base.telegramTrigger",
       "typeVersion": 1.5,
       "position": [
-        672,
+        1056,
         -128
       ],
-      "id": "68dcd93c-2528-41d9-9e87-07b3baf15704",
-      "name": "Telegram Trigger",
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
       "webhookId": "{{WEBHOOK_ID}}",
       "credentials": {
         "telegramApi": {
           "id": "{{TELEGRAM_CREDENTIAL_ID}}",
-          "name": "FinanceCopilot"
+          "name": "DailyFinance"
         }
       }
     },
     {
+      "id": "bf7d380e-9d0c-44eb-b640-994d6ee2829b",
+      "name": "ScreenService",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1376,
+        -128
+      ],
       "parameters": {
         "url": "=http://host.docker.internal:8100/screen?ticker={{ $json.ticker }}",
         "sendHeaders": true,
@@ -74,89 +87,95 @@
         },
         "options": {}
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        992,
-        -128
-      ],
-      "id": "477a92e3-7a51-4dc7-8510-a4dc6cb2f4d8",
-      "name": "ScreenService"
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     },
     {
-      "parameters": {
-        "jsCode": "const j = $input.first().json;\nconst chat_id = $('Deterministic Filter').first().json.chat_id;\n\nconst pct = v => v == null ? \"not reported\" : (v * 100).toFixed(1) + \"%\";\nconst mio = v => v == null ? \"not reported\" : (v / 1e6).toLocaleString(\"en-US\", { maximumFractionDigits: 1 }) + \"M\";\nconst xx = v => v == null ? \"not reported\" : v.toFixed(1) + \"x\";\nconst num = v => v == null ? \"not reported\" : v.toFixed(2);\n\nlet text;\n\nif (j.error) {\n  text = \"Error: \" + j.error + \"\\n\\nSend a ticker, for example WKL.\";\n} else if (j.profile === \"bank\") {\n  text = j.ticker + \" is a bank. Industrial metrics do not apply. Bank view not covered yet.\";\n} else {\n  const m = j.metrics || {}, d = j.debt || {}, mk = j.market || {};\n  const pf = j.portfolio_fit || {}, pe = j.trailing_pe || {};\n  const cur = j.currency || \"\";\n\n  const debtTotal = d.total_incl_leases == null ? \"not reported\"\n    : (d.lower_bound ? \"at least \" : \"\") + mio(d.total_incl_leases) + \" \" + cur;\n  const leases = d.leases > 0 ? \"yes\" : \"no\";\n\n  const price = mk.status === \"ok\"\n    ? `${mk.close} ${mk.close_currency || \"\"} as of ${mk.as_of} (${mk.source})`\n    : \"not available: \" + (mk.reason || \"unknown\");\n\n  const portfolio = pf.status === \"ok\"\n    ? `current weight ${pct(pf.current_weight)}, headroom to 10% cap ${pct(pf.headroom_to_cap)}`\n    : pf.status === \"stale\" ? \"snapshot older than 2 days, weight may be outdated\"\n    : \"no portfolio snapshot available\";\n\n  text = [\n    `TICKER: ${j.ticker}, currency ${cur}, period ends ${j.period_end}`,\n    `QUALITY: ${j.quality.label} (${j.quality.reason}). Fixed-threshold result, not advice.`,\n    `PROFITABILITY: operating margin ${pct(m.operating_margin)}, net margin ${pct(m.net_margin)}, diluted EPS ${num(m.eps_diluted)} ${cur}`,\n    `CASH: free cash flow ${mio(m.fcf)} ${cur}, FCF to net income ${pct(m.fcf_to_net_income)}, net debt ${mio(m.net_debt)} ${cur}, net debt to FCF ${xx(m.net_debt_to_fcf)}`,\n    `DEBT: borrowings ${mio(d.borrowings)} ${cur}, total incl. leases ${debtTotal}, leases included: ${leases}`,\n    `SAFETY: interest cover ${xx(m.interest_cover)}, equity to assets ${pct(m.equity_to_assets)}`,\n    `PRICE: ${price}`,\n    `P/E: ${pe.value == null ? \"not computed\" : pe.value} (${pe.note || \"\"})`,\n    `PORTFOLIO: ${portfolio}`,\n    `GAPS:\\n${(j.gaps || []).map(g => \"- \" + g).join(\"\\n\")}`,\n    `SOURCES:\\n${(j.sources || []).map(s => \"- \" + s).join(\"\\n\")}`\n  ].join(\"\\n\\n\");\n}\n\nreturn [{ json: { text, chat_id } }];"
-      },
+      "id": "fc2affcf-cc9f-45d9-b9ed-f0cf7a343c2c",
+      "name": "DataFromatting",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1152,
+        1536,
         -128
       ],
-      "id": "5df04ddd-d41c-468d-93a7-dffbdf824daf",
-      "name": "DataFromatting"
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst chat_id = $('Deterministic Filter').first().json.chat_id;\n\nconst pct = v => v == null ? \"not reported\" : (v * 100).toFixed(1) + \"%\";\nconst mio = v => v == null ? \"not reported\" : (v / 1e6).toLocaleString(\"en-US\", { maximumFractionDigits: 1 }) + \"M\";\nconst xx = v => v == null ? \"not reported\" : v.toFixed(1) + \"x\";\nconst num = v => v == null ? \"not reported\" : v.toFixed(2);\n\nlet text;\n\nif (j.error) {\n  text = \"Error: \" + j.error + \"\\n\\nSend a ticker, for example WKL.\";\n} else if (j.profile === \"bank\") {\n  text = j.ticker + \" is a bank. Industrial metrics do not apply. Bank view not covered yet.\";\n} else {\n  const m = j.metrics || {}, d = j.debt || {}, mk = j.market || {};\n  const pf = j.portfolio_fit || {}, pe = j.trailing_pe || {};\n  const cur = j.currency || \"\";\n\n  const debtTotal = d.total_incl_leases == null ? \"not reported\"\n    : (d.lower_bound ? \"at least \" : \"\") + mio(d.total_incl_leases) + \" \" + cur;\n  const leases = d.leases > 0 ? \"yes\" : \"no\";\n\n  const price = mk.status === \"ok\"\n    ? `${mk.close} ${mk.close_currency || \"\"} as of ${mk.as_of} (${mk.source})`\n    : \"not available: \" + (mk.reason || \"unknown\");\n\n  const portfolio = pf.status === \"ok\"\n    ? `current weight ${pct(pf.current_weight)}, headroom to 10% cap ${pct(pf.headroom_to_cap)}`\n    : pf.status === \"stale\" ? \"snapshot older than 2 days, weight may be outdated\"\n    : \"no portfolio snapshot available\";\n\n  text = [\n    `TICKER: ${j.ticker}, currency ${cur}, period ends ${j.period_end}`,\n    `QUALITY: ${j.quality.label} (${j.quality.reason}). Fixed-threshold result, not advice.`,\n    `PROFITABILITY: operating margin ${pct(m.operating_margin)}, net margin ${pct(m.net_margin)}, diluted EPS ${num(m.eps_diluted)} ${cur}`,\n    `CASH: free cash flow ${mio(m.fcf)} ${cur}, FCF to net income ${pct(m.fcf_to_net_income)}, net debt ${mio(m.net_debt)} ${cur}, net debt to FCF ${xx(m.net_debt_to_fcf)}`,\n    `DEBT: borrowings ${mio(d.borrowings)} ${cur}, total incl. leases ${debtTotal}, leases included: ${leases}`,\n    `SAFETY: interest cover ${xx(m.interest_cover)}, equity to assets ${pct(m.equity_to_assets)}`,\n    `PRICE: ${price}`,\n    `P/E: ${pe.value == null ? \"not computed\" : pe.value} (${pe.note || \"\"})`,\n    `PORTFOLIO: ${portfolio}`,\n    `GAPS:\\n${(j.gaps || []).map(g => \"- \" + g).join(\"\\n\")}`,\n    `SOURCES:\\n${(j.sources || []).map(s => \"- \" + s).join(\"\\n\")}`\n  ].join(\"\\n\\n\");\n}\n\n// HTML-escape plain-text replies (Output sends with parse_mode HTML)\ntext = String(text).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n\nreturn [{ json: { text, chat_id } }];"
+      }
     },
     {
+      "id": "cbd8f727-e07a-4d77-87ff-802a036ef6b0",
+      "name": "Basic LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1120,
+        64
+      ],
       "parameters": {
         "promptType": "define",
-        "text": "=You are an editor writing a daily finance brief in English for a European investor who holds equities and ETFs.\n\nYou receive a JSON array of news stories. Each story has:\n- id: identifier, return it unchanged\n- section: the section name, for your context only\n- title: the headline\n- body: article text extracted from the page (may be empty)\n- teaser: short description from the RSS feed (may be empty)\n\nWrite one summary for EVERY story.\n\nRules:\n- Use body as the main source. If body is empty, use teaser. If both are empty or unclear, use only the title and write one short sentence.\n- Report only what the text states. Do not explain why it matters, add context, predict outcomes or draw conclusions.\n- Keep every number exactly as written: prices, percentages, basis points, rates, revenue, earnings per share, guidance, dates and currency amounts.\n- When a figure is a forecast or an estimate, say so, and keep who made it (for example \"the company expects\" or \"analysts forecast\").\n- Use only facts present in the provided text. Do not add names, numbers, places, dates or causes that are not in it. Do not use your own knowledge.\n- Do not give buy, sell, hold, valuation or target-price opinions, even if the text contains them. Report them as attributed statements only if they are the main point of the story.\n- Do not describe market reactions unless the text states them.\n- If the text is in a language other than English, translate it. Keep names of people and organizations unchanged.\n- Each summary is one or two sentences, clear and readable, and at most 200 characters.\n- Do not mention the source name, the ticker or the section.\n- Do not merge stories, skip stories, or change ids.\n- Plain text only: no markdown, no asterisks, no bullet symbols, no emojis.\n\nOutput only a JSON array, with no text before or after and no code fences:\n[{\"id\": \"s1\", \"summary\": \"...\"}, {\"id\": \"s2\", \"summary\": \"...\"}]\n\nReturn exactly one object per input story, in the same order as the input.\n\nStories:\n{{ JSON.stringify($json.data) }}",
+        "text": "=You are an editor writing a daily finance brief in English for a European investor who holds equities and ETFs.\n\nYou receive a JSON array of news stories. Each story has:\n- id: identifier, return it unchanged\n- section: the section name, for your context only\n- title: the headline\n- body: article text extracted from the page (may be empty)\n- teaser: short description from the RSS feed (may be empty)\n\nWrite one summary for EVERY story.\n\nRules:\n- The headline is already shown above your summary. Do not repeat the headline or restate its words.\n- Write only what the headline does not say: the key detail, figure, cause or next step, as the text states it.\n- If the text adds nothing beyond the headline, write one short sentence with the most specific fact from the text.\n- Keep the other rules of your workflow unchanged.\n- Use body as the main source. If body is empty, use teaser. If both are empty or unclear, use only the title and write one short sentence.\n- Report only what the text states. Do not explain why it matters, add context, predict outcomes or draw conclusions.\n- Keep every number exactly as written: prices, percentages, basis points, rates, revenue, earnings per share, guidance, dates and currency amounts.\n- When a figure is a forecast or an estimate, say so, and keep who made it (for example \"the company expects\" or \"analysts forecast\").\n- Use only facts present in the provided text. Do not add names, numbers, places, dates or causes that are not in it. Do not use your own knowledge.\n- Do not give buy, sell, hold, valuation or target-price opinions, even if the text contains them. Report them as attributed statements only if they are the main point of the story.\n- Do not describe market reactions unless the text states them.\n- If the text is in a language other than English, translate it. Keep names of people and organizations unchanged.\n- Each summary is one or two sentences, clear and readable, and at most 200 characters.\n- Do not mention the source name, the ticker or the section.\n- Do not merge stories, skip stories, or change ids.\n- Plain text only: no markdown, no asterisks, no bullet symbols, no emojis.\n\nOutput only a JSON array, with no text before or after and no code fences:\n[{\"id\": \"s1\", \"summary\": \"...\"}, {\"id\": \"s2\", \"summary\": \"...\"}]\n\nReturn exactly one object per input story, in the same order as the input.\n\nStories:\n{{ JSON.stringify($json.data) }}",
         "messages": {
           "messageValues": []
         },
         "batching": {}
       },
-      "type": "@n8n/n8n-nodes-langchain.chainLlm",
-      "typeVersion": 1.9,
-      "position": [
-        896,
-        64
-      ],
-      "id": "77778dde-991b-4601-909e-110bf01f2bf2",
-      "name": "Basic LLM Chain"
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
     },
     {
-      "parameters": {
-        "jsCode": "const MAX = 3900;\nconst EMPTY = \"No relevant news in the last 36 hours.\";\n\nconst SECTIONS = [\n  { name: \"Institutional Finance\", emoji: \"🏦\" },\n  { name: \"Market Sentiment\",      emoji: \"📈\" },\n  { name: \"Portfolio Ownership\",   emoji: \"💼\" },\n];\n\nconst today = new Date().toLocaleDateString(\"en-GB\", { timeZone: \"Europe/Rome\" });\n\n// ---------- INPUTS ----------\nconst stories = $('Aggregate').first().json.data || [];\nconst raw = String($input.first().json.text ?? $input.first().json.output ?? \"\");\n\n// ---------- PARSE SUMMARIES (JSON array, id -> summary) ----------\nconst summaries = {};\nlet parseError = false;\ntry {\n  const cleaned = raw.replace(/```json|```/g, \"\").trim();\n  const arr = JSON.parse(cleaned.slice(cleaned.indexOf(\"[\"), cleaned.lastIndexOf(\"]\") + 1));\n  for (const s of arr) if (s && s.id) summaries[s.id] = String(s.summary ?? \"\").trim();\n} catch (e) {\n  parseError = true;\n}\n\n// ---------- BUILD STORY LINES ----------\nconst clean = (s) => String(s ?? \"\").replace(/[*_`#]/g, \"\").replace(/\\s+/g, \" \").trim();\nconst tag = (x) => `[${x.feed}${x.also && x.also.length ? \" + \" + x.also.join(\", \") : \"\"}]`;\n\nconst stats = { stories: stories.length, summarized: 0, teaserFallback: 0, titleOnly: 0, parseError };\n\nfunction storyText(x) {\n  let body = clean(summaries[x.id]);\n  if (body) {\n    stats.summarized++;\n  } else if (clean(x.teaser)) {\n    body = clean(x.teaser);\n    stats.teaserFallback++;\n  } else {\n    body = clean(x.title);\n    stats.titleOnly++;\n  }\n  return `${clean(x.title)}\\n${body} ${tag(x)}`;\n}\n\n// ---------- PACK INTO MESSAGES (never split a story, never exceed MAX) ----------\nconst chunks = [];\nlet cur = { text: `Finance Digest, ${today}`, stories: [] };\n\nfunction add(block, story) {\n  const joined = cur.text ? cur.text + \"\\n\\n\" + block : block;\n  if (cur.text && joined.length > MAX) {\n    chunks.push(cur);\n    cur = { text: block, stories: [] };\n  } else {\n    cur.text = joined;\n  }\n  if (story) cur.stories.push(story);\n}\n\nfor (const sec of SECTIONS) {\n  const header = `${sec.emoji} ${sec.name}`;\n  const items = stories.filter((x) => x.section === sec.name);\n\n  if (items.length === 0) {\n    add(`${header}\\n${EMPTY}`, null);\n    continue;\n  }\n  items.forEach((x, i) => {\n    const block = storyText(x);\n    add(i === 0 ? `${header}\\n${block}` : block, x);\n  });\n}\nif (cur.text) chunks.push(cur);\n\n// ---------- OUTPUT: one item per Telegram message ----------\nreturn chunks.map((c, i) => ({\n  json: {\n    message: c.text,\n    part: i + 1,\n    total: chunks.length,\n    stories: c.stories.map((x) => ({ key: x.key, words: x.words })),\n    debug: stats,\n  },\n}));"
-      },
+      "id": "669b1afa-547f-43ff-91f0-d0ca33ad2eb8",
+      "name": "Format Check",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1168,
+        1552,
         64
       ],
-      "id": "1d924885-f1c9-48cf-a30f-bd6b342d8dc3",
-      "name": "Format Check"
+      "parameters": {
+        "jsCode": "const MAX = 3900;\nconst EMPTY = \"No relevant news in the last 36 hours.\";\n\nconst SECTIONS = [\n  { name: \"Institutional Finance\", emoji: \"🏦\" },\n  { name: \"Market Sentiment\",      emoji: \"📈\" },\n  { name: \"Portfolio Ownership\",   emoji: \"💼\" },\n];\n\nconst today = new Date().toLocaleDateString(\"en-GB\", { timeZone: \"Europe/Rome\" });\n\n// ---------- INPUTS ----------\nconst stories = $('Post-LLM Dedupe').first().json.data || [];\nconst raw = String($input.first().json.text ?? $input.first().json.output ?? \"\");\n\n// ---------- PARSE SUMMARIES (JSON array, id -> summary) ----------\nconst summaries = {};\nlet parseError = false;\ntry {\n  const cleaned = raw.replace(/```json|```/g, \"\").trim();\n  const arr = JSON.parse(cleaned.slice(cleaned.indexOf(\"[\"), cleaned.lastIndexOf(\"]\") + 1));\n  for (const s of arr) if (s && s.id) summaries[s.id] = String(s.summary ?? \"\").trim();\n} catch (e) {\n  parseError = true;\n}\n\n// ---------- BUILD STORY LINES ----------\nconst clean = (s) => String(s ?? \"\").replace(/[*_`#]/g, \"\").replace(/\\s+/g, \" \").trim();\nconst tag = (x) => `[${x.feed}${x.also && x.also.length ? \" + \" + x.also.join(\", \") : \"\"}]`;\n\n// HTML-safe title with a link to the source, and plain-text escaping\nconst escHtml = (s) => String(s ?? \"\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\nconst safeHref = (u) => {\n  const t = String(u || \"\").trim();\n  return /^https?:\\/\\//i.test(t) ? t.replace(/\"/g, \"%22\").replace(/&/g, \"&amp;\") : \"\";\n};\nconst titleHtml = (x) => {\n  const href = safeHref(x.link);\n  const text = escHtml(clean(x.title));\n  return href ? `<a href=\"${href}\">${text}</a>` : text;\n};\n\nconst stats = { stories: stories.length, summarized: 0, teaserFallback: 0, titleOnly: 0, parseError };\n\nfunction storyText(x) {\n  let body = clean(summaries[x.id]);\n  if (body) {\n    stats.summarized++;\n  } else if (clean(x.teaser)) {\n    body = clean(x.teaser);\n    stats.teaserFallback++;\n  } else {\n    body = clean(x.title);\n    stats.titleOnly++;\n  }\n  x._body = body;\n  return `${titleHtml(x)}\\n${escHtml(body)} ${tag(x)}`;\n}\n\n// ---------- PACK INTO MESSAGES (never split a story, never exceed MAX) ----------\nconst chunks = [];\nlet cur = { text: `Finance Digest, ${today}`, stories: [] };\n\nfunction add(block, story) {\n  const joined = cur.text ? cur.text + \"\\n\\n\" + block : block;\n  if (cur.text && joined.length > MAX) {\n    chunks.push(cur);\n    cur = { text: block, stories: [] };\n  } else {\n    cur.text = joined;\n  }\n  if (story) cur.stories.push(story);\n}\n\nlet num = 0;\nfor (const sec of SECTIONS) {\n  const header = `${sec.emoji} ${sec.name}`;\n  const items = stories.filter((x) => x.section === sec.name);\n\n  if (items.length === 0) {\n    add(`${header}\\n${EMPTY}`, null);\n    continue;\n  }\n  items.forEach((x, i) => {\n    num++;\n    x.num = num;\n    const block = `${num}. ${storyText(x)}`;\n    add(i === 0 ? `${header}\\n${block}` : block, x);\n  });\n}\nif (cur.text) chunks.push(cur);\n\n// ---------- OUTPUT: one item per Telegram message ----------\nreturn chunks.map((c, i) => ({\n  json: {\n    message: c.text,\n    part: i + 1,\n    total: chunks.length,\n    stories: c.stories.map((x) => ({\n      num: x.num,\n      id: x.id,\n      key: x.key,\n      words: x.words,\n      section: x.section,\n      feed: x.feed,\n      also: x.also || [],\n      title: clean(x.title),\n      link: x.link || \"\",\n      teaser: x.teaser || \"\",\n      summary: x._body || \"\",\n      keywords: x.kw || [],\n      score: x.score || 0,\n      tier: x.tier || 0,\n    })),\n    debug: stats,\n  },\n}));"
+      }
     },
     {
-      "parameters": {
-        "options": {}
-      },
+      "id": "e7b7f72c-af01-4009-bfbf-6535f72475a3",
+      "name": "Loop Over Items",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        -16,
+        48,
         80
       ],
-      "id": "d9b54e64-5a40-4c2d-b120-0989a91ca8cc",
-      "name": "Loop Over Items",
-      "retryOnFail": false,
-      "onError": "continueRegularOutput"
+      "parameters": {
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
     },
     {
-      "parameters": {
-        "amount": 2
-      },
+      "id": "922a4a33-2abd-4ac9-8070-d6738c8219e3",
+      "name": "Wait",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        192,
+        256,
         96
       ],
-      "id": "13a9f131-1025-4e85-8c16-cc99d07eb602",
-      "name": "Wait",
+      "parameters": {
+        "amount": 2
+      },
       "webhookId": "{{WEBHOOK_ID}}"
     },
     {
+      "id": "b320f3f0-e679-4e96-8ece-06d3268a6ab5",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        432,
+        96
+      ],
       "parameters": {
         "url": "={{ $('Loop Over Items').item.json.link }}",
         "options": {
@@ -164,56 +183,53 @@
           "timeout": 10000
         }
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        368,
-        96
-      ],
-      "id": "c3fb41dc-538f-4e3d-90ee-c7660de553fa",
-      "name": "HTTP Request",
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     },
     {
-      "parameters": {
-        "jsCode": "const story = $('Loop Over Items').item.json;\nconst raw = String($input.first().json.data ?? \"\");\n\nconst region = (raw.match(/<article[\\s\\S]*?<\\/article>/i) || [raw])[0]\n  .replace(/<(script|style|nav|footer|header|aside|figure)[\\s\\S]*?<\\/\\1>/gi, \" \");\n\nconst decode = (s) => s\n  .replace(/&nbsp;/g, \" \").replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&#8217;|&apos;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&[a-z]+;|&#\\d+;/gi, \" \");\n\nconst body = [...region.matchAll(/<p[^>]*>([\\s\\S]*?)<\\/p>/gi)]\n  .map((m) => decode(m[1].replace(/<[^>]+>/g, \" \")).replace(/\\s+/g, \" \").trim())\n  .filter((p) => p.length > 60)\n  .filter((p) => !/cookie|subscribe|iscriviti|accetta|newsletter/i.test(p))\n  .join(\"\\n\")\n  .slice(0, 4000);\n\nreturn [{ json: { ...story, body } }];"
-      },
+      "id": "64fde5ba-7941-47dc-816a-f48604b03fd6",
+      "name": "Extract Text",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        528,
+        592,
         96
       ],
-      "id": "ddf9c538-f978-4716-9d08-480e7caab136",
-      "name": "Extract Text"
+      "parameters": {
+        "jsCode": "const story = $('Loop Over Items').item.json;\nconst raw = String($input.first().json.data ?? \"\");\n\nconst region = (raw.match(/<article[\\s\\S]*?<\\/article>/i) || [raw])[0]\n  .replace(/<(script|style|nav|footer|header|aside|figure)[\\s\\S]*?<\\/\\1>/gi, \" \");\n\nconst decode = (s) => s\n  .replace(/&nbsp;/g, \" \").replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&#8217;|&apos;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&[a-z]+;|&#\\d+;/gi, \" \");\n\nconst body = [...region.matchAll(/<p[^>]*>([\\s\\S]*?)<\\/p>/gi)]\n  .map((m) => decode(m[1].replace(/<[^>]+>/g, \" \")).replace(/\\s+/g, \" \").trim())\n  .filter((p) => p.length > 60)\n  .filter((p) => !/cookie|subscribe|iscriviti|accetta|newsletter/i.test(p))\n  .join(\"\\n\")\n  .slice(0, 4000);\n\nreturn [{ json: { ...story, body } }];"
+      }
     },
     {
-      "parameters": {
-        "aggregate": "aggregateAllItemData",
-        "options": {}
-      },
+      "id": "5dde6010-3259-4faa-8712-b7815c910a3a",
+      "name": "Aggregate",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
       "position": [
-        736,
+        800,
         64
       ],
-      "id": "2f7a0f67-9537-4bcf-bf73-240ac311e8ce",
-      "name": "Aggregate"
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      }
     },
     {
-      "parameters": {
-        "model": "gemma4:e4b",
-        "options": {}
-      },
+      "id": "fe762246-df71-4d07-aecf-827ab62b381a",
+      "name": "Ollama Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
       "typeVersion": 1,
       "position": [
-        992,
+        1216,
         208
       ],
-      "id": "b960916f-b457-4c7a-9f09-0be794332e0b",
-      "name": "Ollama Chat Model",
+      "parameters": {
+        "model": "qwen3.5:9b",
+        "options": {
+          "think": false
+        }
+      },
       "credentials": {
         "ollamaApi": {
           "id": "{{OLLAMA_CREDENTIAL_ID}}",
@@ -222,6 +238,14 @@
       }
     },
     {
+      "id": "088693e9-d22d-4377-a0d2-dc6b5b2012dc",
+      "name": "Sources Pull",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -592,
+        80
+      ],
       "parameters": {
         "url": "={{ $json.url }}",
         "options": {
@@ -232,57 +256,60 @@
           }
         }
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        -656,
-        80
-      ],
-      "id": "0fcaa5f7-ccbc-4480-8c2e-9d77878a7175",
-      "name": "Sources Pull",
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     },
     {
-      "parameters": {
-        "options": {}
-      },
+      "id": "64580ddd-bf95-479a-af1d-a627a2cd5c38",
+      "name": "XML",
       "type": "n8n-nodes-base.xml",
       "typeVersion": 1,
       "position": [
-        -496,
+        -432,
         80
       ],
-      "id": "048a5e45-b4a6-4ada-993b-d066ba990041",
-      "name": "XML",
+      "parameters": {
+        "options": {}
+      },
       "onError": "continueErrorOutput"
     },
     {
+      "id": "31a0ebbd-5347-4c79-a0ab-d504da5854ac",
+      "name": "RSS Sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -736,
+        80
+      ],
       "parameters": {
         "jsCode": "return [\n  // Central banks and macro\n  { json: { name: \"ECB\",              url: \"https://www.ecb.europa.eu/rss/press.html\" } },\n  { json: { name: \"Federal Reserve\",  url: \"https://www.federalreserve.gov/feeds/press_all.xml\" } },\n  { json: { name: \"Bank of Japan\",    url: \"https://www.boj.or.jp/en/rss/whatsnew.xml\" } },\n  { json: { name: \"CNBC Economy\",     url: \"https://www.cnbc.com/id/20910258/device/rss/rss.html\" } },\n\n  // Markets and company news\n  { json: { name: \"CNBC Earnings\",    url: \"https://www.cnbc.com/id/15839135/device/rss/rss.html\" } },\n  { json: { name: \"NVIDIA Press\",     url: \"https://nvidianews.nvidia.com/cats/press_release.xml\" } },\n\n  // Holdings (Yahoo Finance, one feed per ticker)\n  { json: { name: \"NVDA\", url: \"https://feeds.finance.yahoo.com/rss/2.0/headline?s=NVDA&region=US&lang=en-US\" } },\n  { json: { name: \"AMZN\", url: \"https://feeds.finance.yahoo.com/rss/2.0/headline?s=AMZN&region=US&lang=en-US\" } },\n  { json: { name: \"AVGO\", url: \"https://feeds.finance.yahoo.com/rss/2.0/headline?s=AVGO&region=US&lang=en-US\" } },\n  { json: { name: \"MSFT\", url: \"https://feeds.finance.yahoo.com/rss/2.0/headline?s=MSFT&region=US&lang=en-US\" } },\n  { json: { name: \"JPM\",  url: \"https://feeds.finance.yahoo.com/rss/2.0/headline?s=JPM&region=US&lang=en-US\" } },\n  { json: { name: \"VST\",  url: \"https://feeds.finance.yahoo.com/rss/2.0/headline?s=VST&region=US&lang=en-US\" } },\n  { json: { name: \"SPOT\", url: \"https://feeds.finance.yahoo.com/rss/2.0/headline?s=SPOT&region=US&lang=en-US\" } },\n];"
-      },
+      }
+    },
+    {
+      "id": "5885157c-8e6a-46d6-9a4c-dd90511f9900",
+      "name": "NewsBuilder",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -800,
+        -192,
         80
       ],
-      "id": "1f00f9c5-05d2-419d-9062-a9e5ea7a6d90",
-      "name": "RSS Sources"
-    },
-    {
       "parameters": {
-        "jsCode": "// ---------- SETTINGS ----------\nconst WINDOW_MS = 36 * 60 * 60 * 1000;        // only items published in the last 36h\nconst MEMORY_MS = 5 * 24 * 60 * 60 * 1000;    // how long sent stories are remembered\nconst DUP_MIN_COMMON = 3;                     // shared significant words needed to call two titles the same story\nconst DUP_RATIO = 0.6;\nconst TEASER_LIMIT = 400;                     // RSS teaser kept as fallback\nconst now = Date.now();\n\nconst SECTION = {\n  INSTITUTIONAL: \"Institutional Finance\",\n  SENTIMENT:     \"Market Sentiment\",\n  PORTFOLIO:     \"Portfolio Ownership\",\n};\nconst PRINT_ORDER = [\"INSTITUTIONAL\", \"SENTIMENT\", \"PORTFOLIO\"];\nconst QUOTA = { INSTITUTIONAL: 3, SENTIMENT: 4, PORTFOLIO: 5 };\n\n// ---------- SOURCES: name comes from the RSS Sources node, section is fixed per name ----------\n// The name must match exactly the \"name\" field in the RSS Sources node.\nconst SECTION_OF = {\n  \"ECB\":              \"INSTITUTIONAL\",\n  \"Federal Reserve\":  \"INSTITUTIONAL\",\n  \"Bank of Japan\":    \"INSTITUTIONAL\",\n  \"CNBC Economy\":     \"INSTITUTIONAL\",\n  \"CNBC Earnings\":    \"SENTIMENT\",\n  \"NVIDIA Press\":     \"SENTIMENT\",\n  \"MarketWatch\":      \"SENTIMENT\",\n  \"NVDA\": \"PORTFOLIO\", \"AMZN\": \"PORTFOLIO\", \"AVGO\": \"PORTFOLIO\", \"MSFT\": \"PORTFOLIO\",\n  \"JPM\":  \"PORTFOLIO\", \"VST\":  \"PORTFOLIO\", \"SPOT\": \"PORTFOLIO\",\n};\n\n// Watchlist: a Portfolio item is kept only if its title or description names one of these.\nconst WATCHLIST = {\n  NVDA: [\"Nvidia\", \"NVIDIA\", \"NVDA\"],\n  AMZN: [\"Amazon\", \"AMZN\", \"AWS\"],\n  AVGO: [\"Broadcom\", \"AVGO\"],\n  MSFT: [\"Microsoft\", \"MSFT\", \"Azure\"],\n  JPM:  [\"JPMorgan\", \"JP Morgan\", \"JPM\"],\n  VST:  [\"Vistra\", \"VST\"],\n  SPOT: [\"Spotify\", \"SPOT\"],\n};\n\n// ---------- FILTERS (carried over from DailyDigest, do not remove without asking) ----------\nconst NOISE = [\"sport\", \"sports\", \"football\", \"soccer\", \"basketball\", \"baseball\", \"tennis\", \"golf\",\n  \"cricket\", \"rugby\", \"hockey\", \"olympic\", \"olympics\", \"World Cup\", \"championship\", \"tournament\",\n  \"league\", \"Asian Games\", \"Para Games\", \"Paralympic\", \"festival\", \"concert\", \"exhibition\",\n  \"ceremony\", \"gala\", \"municipal\", \"mayor\", \"city council\", \"regional council\", \"local election\",\n  \"celebrity\", \"box office\", \"red carpet\"];\n\n// ---------- PRIORITY KEYWORDS ----------\n// Crucial = 2 points, minor = 1 point. A title match counts double.\nconst CRUCIAL = [\n  // Central banks and monetary policy\n  \"ECB\", \"Fed\", \"Federal Reserve\", \"central bank\", \"monetary policy\", \"interest rate\", \"interest rates\",\n  \"rate cut\", \"rate hike\", \"Lagarde\", \"Powell\", \"quantitative easing\", \"quantitative tightening\",\n  \"bond yields\", \"Treasury\", \"Bank of Japan\", \"BoJ\",\n  // Inflation and growth data\n  \"inflation\", \"CPI\", \"GDP\", \"recession\", \"jobs report\", \"payrolls\", \"unemployment\", \"PMI\",\n  // Financial stability and regulation\n  \"financial stability\", \"stress test\", \"capital requirements\", \"Basel\", \"regulation\",\n  \"sanctions\", \"tariffs\", \"trade\",\n  // Earnings and company results\n  \"earnings\", \"guidance\", \"revenue\", \"profit\", \"outlook\", \"forecast\", \"buyback\", \"dividend\",\n  \"acquisition\", \"merger\", \"IPO\", \"downgrade\", \"upgrade\", \"price target\", \"layoffs\",\n  // Technology demand that moves the holdings\n  \"AI\", \"artificial intelligence\", \"data center\", \"chips\", \"semiconductor\",\n  // Currencies and energy prices\n  \"euro\", \"dollar\", \"energy prices\", \"gas prices\", \"oil prices\",\n];\n\nconst MINOR = [\n  // Market moves and sentiment\n  \"markets\", \"stocks\", \"stock\", \"shares\", \"investors\", \"analysts\", \"rally\", \"selloff\", \"volatility\",\n  \"sentiment\", \"bonds\", \"gold\", \"Nasdaq\", \"S&P 500\", \"Dow\", \"Stoxx\", \"FTSE\", \"DAX\", \"Wall Street\",\n  // Macro and regions\n  \"growth\", \"consumer\", \"spending\", \"housing\", \"Europe\", \"Asia\", \"China\", \"Japan\",\n  // Crypto (minor, per your priorities)\n  \"crypto\", \"cryptocurrency\", \"bitcoin\", \"stablecoin\", \"blockchain\",\n  // Middle East and regional wars (minor, per your priorities)\n  \"Gaza\", \"Israel\", \"Iran\", \"Middle East\", \"Hamas\", \"Hezbollah\", \"Ukraine\", \"Russia\",\n  \"war\", \"conflict\", \"ceasefire\",\n];\n\n// ---------- HELPERS ----------\nconst esc = (w) => w.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\");\nconst hasWord = (text, word) =>\n  new RegExp(`(^|[^\\\\p{L}\\\\p{N}])${esc(word)}(?=$|[^\\\\p{L}\\\\p{N}])`, \"iu\").test(text);\nconst anyWord = (text, list) => list.some((w) => hasWord(text, w));\n\nconst scoreKeywords = (title, desc) => {\n  const pts = (list, p) => list.reduce(\n    (s, w) => s + (hasWord(title, w) ? 2 * p : 0) + (hasWord(desc, w) ? p : 0), 0);\n  return pts(CRUCIAL, 2) + pts(MINOR, 1);\n};\n\nconst decode = (s) => s\n  .replace(/&nbsp;|&#160;/g, \" \")\n  .replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&apos;|&#8217;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\")\n  .replace(/&#\\d+;/g, \" \").replace(/&[a-z]+;/gi, \" \");\n\nconst rawOf = (v) => {\n  if (Array.isArray(v)) v = v[0];\n  if (v && typeof v === \"object\") v = v._ || v[\"#text\"] || v.text || \"\";\n  return String(v ?? \"\");\n};\n\nconst clean = (v) => decode(rawOf(v).replace(/<[^>]*>/g, \"\"))\n  .replace(/\\s+/g, \" \")\n  .trim();\n\nconst linkOf = (raw) => {\n  const first = Array.isArray(raw) ? raw[0] : raw;\n  if (first && typeof first === \"object\")\n    return String(first.href ?? first[\"@_href\"] ?? first._ ?? \"\").trim();\n  return clean(first);\n};\n\n// Every <item> (RSS) or <entry> (Atom) anywhere in the parsed XML\nfunction findItems(obj, out = []) {\n  if (!obj || typeof obj !== \"object\") return out;\n  if (Array.isArray(obj)) { obj.forEach((x) => findItems(x, out)); return out; }\n  for (const [k, v] of Object.entries(obj)) {\n    if (k === \"item\" || k === \"entry\") {\n      (Array.isArray(v) ? v : [v]).forEach((x) => x && typeof x === \"object\" && out.push(x));\n    } else {\n      findItems(v, out);\n    }\n  }\n  return out;\n}\n\n// Significant words for duplicate detection\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\nconst sigWords = (title) => new Set(\n  title.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((w) => w.length > 3 && !STOP.has(w)));\n\n// Same story = enough shared significant words relative to the shorter title\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\n// ---------- SOURCE ATTRIBUTION ----------\n// Each feed arrives as one item. Its position in the RSS Sources list gives its name.\nconst FEED_LIST = $('RSS Sources').all().map((i) => i.json);\nfunction nameOf(it) {\n  const pi = it.pairedItem;\n  const idx = Array.isArray(pi) ? pi[0]?.item : pi?.item;\n  return idx !== undefined && FEED_LIST[idx] ? FEED_LIST[idx].name : null;\n}\n\n// ---------- MEMORY (READ ONLY here; written by the Save Memory node after Telegram) ----------\nconst store = $getWorkflowStaticData(\"global\");\nconst sent = (store.sent || []).filter((m) => now - m.t < MEMORY_MS);\nconst remembered = sent.map((m) => new Set(m.words));\nconst rememberedKeys = new Set(sent.map((m) => m.key));\n\n// ---------- MAIN ----------\nconst pool = [];\nconst stats = {\n  feeds: 0, articlesSeen: 0, unattributed: 0, noTitle: 0, skippedOld: 0,\n  skippedNoise: 0, offWatchlist: 0, duplicateRun: 0, duplicateMemory: 0, kept: {},\n};\n\nfor (const it of $input.all()) {\n  stats.feeds++;\n  const feedName = nameOf(it);\n  if (!feedName || !SECTION_OF[feedName]) { stats.unattributed++; continue; }\n  const section = SECTION[SECTION_OF[feedName]];\n\n  for (const art of findItems(it.json)) {\n    stats.articlesSeen++;\n\n    const title = clean(art.title);\n    if (title.length < 5) { stats.noTitle++; continue; }\n\n    const dateStr = clean(art.pubDate ?? art.published ?? art.updated);\n    const parsed = dateStr ? Date.parse(dateStr) : NaN;\n    if (!Number.isNaN(parsed) && now - parsed > WINDOW_MS) { stats.skippedOld++; continue; }\n    const time = Number.isNaN(parsed) ? 0 : parsed;\n\n    const desc = clean(art.description ?? art.summary ?? art.content);\n    const text = `${title} ${desc}`;\n    if (anyWord(text, NOISE)) { stats.skippedNoise++; continue; }\n\n    // Portfolio items must name one of the holdings. Attribute the story to the holding it names.\n    let name = feedName;\n    if (SECTION_OF[feedName] === \"PORTFOLIO\") {\n      const hit = Object.entries(WATCHLIST).find(([, aliases]) => aliases.some((a) => hasWord(text, a)));\n      if (!hit) { stats.offWatchlist++; continue; }\n      name = hit[0];\n    }\n\n    const link = linkOf(art.link ?? art.guid);\n\n    pool.push({\n      section,\n      feed: name,\n      title,\n      link,\n      teaser: desc.length > TEASER_LIMIT ? desc.slice(0, TEASER_LIMIT).replace(/\\s+\\S*$/, \"\") + \"...\" : desc,\n      score: scoreKeywords(title, desc),\n      time,\n      words: sigWords(title),\n      also: [],\n    });\n  }\n}\n\n// ---------- DEDUPE: best copy wins, other feeds are credited ----------\n// Order: keyword score first, then most recent.\npool.sort((a, b) => b.score - a.score || b.time - a.time);\n\nconst unique = [];\nfor (const x of pool) {\n  const key = (x.link || x.title).toLowerCase();\n\n  if (rememberedKeys.has(key) || remembered.some((r) => sameStory(r, x.words))) {\n    stats.duplicateMemory++;\n    continue;\n  }\n\n  const dup = unique.find((u) => u.key === key || sameStory(u.words, x.words));\n  if (dup) {\n    stats.duplicateRun++;\n    if (dup.feed !== x.feed && !dup.also.includes(x.feed)) dup.also.push(x.feed);\n    continue;\n  }\n\n  unique.push({ ...x, key });\n}\n\n// ---------- SELECTION: quotas per section, by score ----------\nconst stories = [];\nlet n = 0;\nfor (const sec of PRINT_ORDER) {\n  const picked = unique\n    .filter((u) => u.section === SECTION[sec])\n    .slice(0, QUOTA[sec]);\n  stats.kept[SECTION[sec]] = picked.length;\n  for (const x of picked) {\n    n++;\n    stories.push({\n      id: `s${n}`,\n      section: SECTION[sec],\n      feed: x.feed,\n      title: x.title,\n      teaser: x.teaser,\n      link: x.link,\n      also: x.also,\n      key: x.key,\n      words: [...x.words],\n    });\n  }\n}\n\n// One item per story: the loop consumes these one at a time.\nreturn stories.map((s) => ({ json: { ...s, debug: stats } }));"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        -256,
-        80
-      ],
-      "id": "7b83feb5-226f-4ca4-bcda-503143290406",
-      "name": "NewsBuilder"
+        "jsCode": "// ---------- SETTINGS ----------\nconst WINDOW_MS = 36 * 60 * 60 * 1000;        // only items published in the last 36h\nconst MEMORY_MS = 5 * 24 * 60 * 60 * 1000;    // how long sent stories are remembered\nconst DUP_MIN_COMMON = 3;                     // shared significant words needed to call two titles the same story\nconst DUP_RATIO = 0.6;\nconst TEASER_LIMIT = 400;                     // RSS teaser kept as fallback\nconst now = Date.now();\n\nconst SECTION = {\n  INSTITUTIONAL: \"Institutional Finance\",\n  SENTIMENT:     \"Market Sentiment\",\n  PORTFOLIO:     \"Portfolio Ownership\",\n};\nconst PRINT_ORDER = [\"INSTITUTIONAL\", \"SENTIMENT\", \"PORTFOLIO\"];\nconst QUOTA = { INSTITUTIONAL: 3, SENTIMENT: 4, PORTFOLIO: 5 };\n\n// ---------- SOURCES: name comes from the RSS Sources node, section is fixed per name ----------\n// The name must match exactly the \"name\" field in the RSS Sources node.\nconst SECTION_OF = {\n  \"ECB\":              \"INSTITUTIONAL\",\n  \"Federal Reserve\":  \"INSTITUTIONAL\",\n  \"Bank of Japan\":    \"INSTITUTIONAL\",\n  \"CNBC Economy\":     \"INSTITUTIONAL\",\n  \"CNBC Earnings\":    \"SENTIMENT\",\n  \"NVIDIA Press\":     \"SENTIMENT\",\n  \"MarketWatch\":      \"SENTIMENT\",\n  \"NVDA\": \"PORTFOLIO\", \"AMZN\": \"PORTFOLIO\", \"AVGO\": \"PORTFOLIO\", \"MSFT\": \"PORTFOLIO\",\n  \"JPM\":  \"PORTFOLIO\", \"VST\":  \"PORTFOLIO\", \"SPOT\": \"PORTFOLIO\",\n};\n\n// Watchlist: a Portfolio item is kept only if its title or description names one of these.\nconst WATCHLIST = {\n  NVDA: [\"Nvidia\", \"NVIDIA\", \"NVDA\"],\n  AMZN: [\"Amazon\", \"AMZN\", \"AWS\"],\n  AVGO: [\"Broadcom\", \"AVGO\"],\n  MSFT: [\"Microsoft\", \"MSFT\", \"Azure\"],\n  JPM:  [\"JPMorgan\", \"JP Morgan\", \"JPM\"],\n  VST:  [\"Vistra\", \"VST\"],\n  SPOT: [\"Spotify\", \"SPOT\"],\n};\n\n// ---------- FILTERS (carried over from DailyDigest, do not remove without asking) ----------\nconst NOISE = [\"sport\", \"sports\", \"football\", \"soccer\", \"basketball\", \"baseball\", \"tennis\", \"golf\",\n  \"cricket\", \"rugby\", \"hockey\", \"olympic\", \"olympics\", \"World Cup\", \"championship\", \"tournament\",\n  \"league\", \"Asian Games\", \"Para Games\", \"Paralympic\", \"festival\", \"concert\", \"exhibition\",\n  \"ceremony\", \"gala\", \"municipal\", \"mayor\", \"city council\", \"regional council\", \"local election\",\n  \"celebrity\", \"box office\", \"red carpet\"];\n\n// ---------- PRIORITY KEYWORDS ----------\n// Crucial = 2 points, minor = 1 point. A title match counts double.\nconst CRUCIAL = [\n  // Central banks and monetary policy\n  \"ECB\", \"Fed\", \"Federal Reserve\", \"central bank\", \"monetary policy\", \"interest rate\", \"interest rates\",\n  \"rate cut\", \"rate hike\", \"Lagarde\", \"Powell\", \"quantitative easing\", \"quantitative tightening\",\n  \"bond yields\", \"Treasury\", \"Bank of Japan\", \"BoJ\",\n  // Inflation and growth data\n  \"inflation\", \"CPI\", \"GDP\", \"recession\", \"jobs report\", \"payrolls\", \"unemployment\", \"PMI\",\n  // Financial stability and regulation\n  \"financial stability\", \"stress test\", \"capital requirements\", \"Basel\", \"regulation\",\n  \"sanctions\", \"tariffs\", \"trade\",\n  // Earnings and company results\n  \"earnings\", \"guidance\", \"revenue\", \"profit\", \"outlook\", \"forecast\", \"buyback\", \"dividend\",\n  \"acquisition\", \"merger\", \"IPO\", \"downgrade\", \"upgrade\", \"price target\", \"layoffs\",\n  // Technology demand that moves the holdings\n  \"AI\", \"artificial intelligence\", \"data center\", \"chips\", \"semiconductor\",\n  // Currencies and energy prices\n  \"euro\", \"dollar\", \"energy prices\", \"gas prices\", \"oil prices\",\n];\n\nconst MINOR = [\n  // Market moves and sentiment\n  \"markets\", \"stocks\", \"stock\", \"shares\", \"investors\", \"analysts\", \"rally\", \"selloff\", \"volatility\",\n  \"sentiment\", \"bonds\", \"gold\", \"Nasdaq\", \"S&P 500\", \"Dow\", \"Stoxx\", \"FTSE\", \"DAX\", \"Wall Street\",\n  // Macro and regions\n  \"growth\", \"consumer\", \"spending\", \"housing\", \"Europe\", \"Asia\", \"China\", \"Japan\",\n  // Crypto (minor, per your priorities)\n  \"crypto\", \"cryptocurrency\", \"bitcoin\", \"stablecoin\", \"blockchain\",\n  // Middle East and regional wars (minor, per your priorities)\n  \"Gaza\", \"Israel\", \"Iran\", \"Middle East\", \"Hamas\", \"Hezbollah\", \"Ukraine\", \"Russia\",\n  \"war\", \"conflict\", \"ceasefire\",\n];\n\n// ---------- HELPERS ----------\nconst esc = (w) => w.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\");\nconst hasWord = (text, word) =>\n  new RegExp(`(^|[^\\\\p{L}\\\\p{N}])${esc(word)}(?=$|[^\\\\p{L}\\\\p{N}])`, \"iu\").test(text);\nconst anyWord = (text, list) => list.some((w) => hasWord(text, w));\n\nconst scoreKeywords = (title, desc) => {\n  const pts = (list, p) => list.reduce(\n    (s, w) => s + (hasWord(title, w) ? 2 * p : 0) + (hasWord(desc, w) ? p : 0), 0);\n  return pts(CRUCIAL, 2) + pts(MINOR, 1);\n};\n\n// Keywords that matched (for the article store and feedback)\nconst matchedKeywords = (title, desc) => {\n  const hit = [];\n  for (const w of CRUCIAL) if ((hasWord(title, w) || hasWord(desc, w)) && !hit.includes(w)) hit.push(w);\n  for (const w of MINOR) if ((hasWord(title, w) || hasWord(desc, w)) && !hit.includes(w)) hit.push(w);\n  return hit;\n};\n\nconst decode = (s) => s\n  .replace(/&nbsp;|&#160;/g, \" \")\n  .replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&apos;|&#8217;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\")\n  .replace(/&#\\d+;/g, \" \").replace(/&[a-z]+;/gi, \" \");\n\nconst rawOf = (v) => {\n  if (Array.isArray(v)) v = v[0];\n  if (v && typeof v === \"object\") v = v._ || v[\"#text\"] || v.text || \"\";\n  return String(v ?? \"\");\n};\n\nconst clean = (v) => decode(rawOf(v).replace(/<[^>]*>/g, \"\"))\n  .replace(/\\s+/g, \" \")\n  .trim();\n\nconst linkOf = (raw) => {\n  const first = Array.isArray(raw) ? raw[0] : raw;\n  if (first && typeof first === \"object\")\n    return String(first.href ?? first[\"@_href\"] ?? first._ ?? \"\").trim();\n  return clean(first);\n};\n\n// Every <item> (RSS) or <entry> (Atom) anywhere in the parsed XML\nfunction findItems(obj, out = []) {\n  if (!obj || typeof obj !== \"object\") return out;\n  if (Array.isArray(obj)) { obj.forEach((x) => findItems(x, out)); return out; }\n  for (const [k, v] of Object.entries(obj)) {\n    if (k === \"item\" || k === \"entry\") {\n      (Array.isArray(v) ? v : [v]).forEach((x) => x && typeof x === \"object\" && out.push(x));\n    } else {\n      findItems(v, out);\n    }\n  }\n  return out;\n}\n\n// Significant words for duplicate detection\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\nconst sigWords = (title) => new Set(\n  title.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((w) => w.length > 3 && !STOP.has(w)));\n\n// Same story = enough shared significant words relative to the shorter title\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\n// ---------- SOURCE ATTRIBUTION ----------\n// Each feed arrives as one item. Its position in the RSS Sources list gives its name.\nconst FEED_LIST = $('RSS Sources').all().map((i) => i.json);\nfunction nameOf(it) {\n  const pi = it.pairedItem;\n  const idx = Array.isArray(pi) ? pi[0]?.item : pi?.item;\n  return idx !== undefined && FEED_LIST[idx] ? FEED_LIST[idx].name : null;\n}\n\n// ---------- MEMORY (READ ONLY here; from the articles store, last 5 days) ----------\nlet memoryRows = [];\ntry {\n  memoryRows = $('Load Recent Articles').all().map((i) => i.json).filter((r) => r && r.sent_at);\n} catch (e) {\n  memoryRows = [];\n}\nconst sent = memoryRows.filter((r) => now - Date.parse(r.sent_at) < MEMORY_MS);\nconst remembered = sent.map((r) => sigWords(String(r.title || \"\")));\nconst rememberedKeys = new Set(sent.map((r) => String(r.article_key || (r.url || r.title || \"\").toLowerCase())));\n\n// ---------- MAIN ----------\nconst pool = [];\nconst stats = {\n  feeds: 0, articlesSeen: 0, unattributed: 0, noTitle: 0, skippedOld: 0,\n  skippedNoise: 0, offWatchlist: 0, duplicateRun: 0, duplicateMemory: 0, kept: {},\n};\n\nfor (const it of $input.all()) {\n  stats.feeds++;\n  const feedName = nameOf(it);\n  if (!feedName || !SECTION_OF[feedName]) { stats.unattributed++; continue; }\n  const section = SECTION[SECTION_OF[feedName]];\n\n  for (const art of findItems(it.json)) {\n    stats.articlesSeen++;\n\n    const title = clean(art.title);\n    if (title.length < 5) { stats.noTitle++; continue; }\n\n    const dateStr = clean(art.pubDate ?? art.published ?? art.updated);\n    const parsed = dateStr ? Date.parse(dateStr) : NaN;\n    if (!Number.isNaN(parsed) && now - parsed > WINDOW_MS) { stats.skippedOld++; continue; }\n    const time = Number.isNaN(parsed) ? 0 : parsed;\n\n    const desc = clean(art.description ?? art.summary ?? art.content);\n    const text = `${title} ${desc}`;\n    if (anyWord(text, NOISE)) { stats.skippedNoise++; continue; }\n\n    // Portfolio items must name one of the holdings. Attribute the story to the holding it names.\n    let name = feedName;\n    if (SECTION_OF[feedName] === \"PORTFOLIO\") {\n      const hit = Object.entries(WATCHLIST).find(([, aliases]) => aliases.some((a) => hasWord(text, a)));\n      if (!hit) { stats.offWatchlist++; continue; }\n      name = hit[0];\n    }\n\n    const link = linkOf(art.link ?? art.guid);\n\n    pool.push({\n      section,\n      feed: name,\n      title,\n      link,\n      teaser: desc.length > TEASER_LIMIT ? desc.slice(0, TEASER_LIMIT).replace(/\\s+\\S*$/, \"\") + \"...\" : desc,\n      score: scoreKeywords(title, desc),\n      kw: matchedKeywords(title, desc),\n      time,\n      words: sigWords(title),\n      also: [],\n    });\n  }\n}\n\n// ---------- DEDUPE: best copy wins, other feeds are credited ----------\n// Order: keyword score first, then most recent.\npool.sort((a, b) => b.score - a.score || b.time - a.time);\n\nconst unique = [];\nfor (const x of pool) {\n  const key = (x.link || x.title).toLowerCase();\n\n  if (rememberedKeys.has(key) || remembered.some((r) => sameStory(r, x.words))) {\n    stats.duplicateMemory++;\n    continue;\n  }\n\n  const dup = unique.find((u) => u.key === key || sameStory(u.words, x.words));\n  if (dup) {\n    stats.duplicateRun++;\n    if (dup.feed !== x.feed && !dup.also.includes(x.feed)) dup.also.push(x.feed);\n    continue;\n  }\n\n  unique.push({ ...x, key });\n}\n\n// ---------- SELECTION: quotas per section, by score ----------\nconst stories = [];\nlet n = 0;\nfor (const sec of PRINT_ORDER) {\n  const picked = unique\n    .filter((u) => u.section === SECTION[sec])\n    .slice(0, QUOTA[sec]);\n  stats.kept[SECTION[sec]] = picked.length;\n  for (const x of picked) {\n    n++;\n    stories.push({\n      id: `s${n}`,\n      section: SECTION[sec],\n      feed: x.feed,\n      title: x.title,\n      teaser: x.teaser,\n      link: x.link,\n      also: x.also,\n      key: x.key,\n      words: [...x.words],\n      score: x.score || 0,\n      tier: x.tier || 0,\n      kw: x.kw || [],\n    });\n  }\n}\n\n// One item per story: the loop consumes these one at a time.\nreturn stories.map((s) => ({ json: { ...s, debug: stats } }));"
+      }
     },
     {
+      "id": "3427181c-1042-4a72-ac2a-8fac20da0530",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -880,
+        80
+      ],
       "parameters": {
         "rule": {
           "interval": [
@@ -291,28 +318,1260 @@
             }
           ]
         }
-      },
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.3,
-      "position": [
-        -944,
-        80
-      ],
-      "id": "8cba6521-f11b-455e-bb69-5868810c03b0",
-      "name": "Schedule Trigger"
+      }
     },
     {
-      "parameters": {
-        "jsCode": "const MEMORY_MS = 5 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\n// Stories of the message that was just sent (the node name must match your canvas)\nconst format = $('Format Check').item.json;\nconst stories = format.stories || [];\n\nconst store = $getWorkflowStaticData(\"global\");\nstore.sent = (store.sent || []).filter((m) => now - m.t < MEMORY_MS);\n\nfor (const s of stories) {\n  store.sent.push({ key: s.key, words: s.words, t: now });\n}\n\nreturn [{ json: { saved: stories.length, part: format.part, total: format.total } }];"
-      },
+      "id": "33ebcbd4-c2ca-494d-9586-2e8d1b60f5fa",
+      "name": "Post-LLM Dedupe",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1568,
+        1392,
+        64
+      ],
+      "parameters": {
+        "jsCode": "// POST-LLM DEDUPE: compares the English summaries, drops repeats, and passes the\n// summaries on in the same format Format Check already expects (text = JSON array).\nconst DUP_MIN_COMMON = 3;\nconst DUP_RATIO = 0.51;\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\n\nconst sigWords = (text) => new Set(\n  String(text || \"\").toLowerCase().split(/[^\\p{L}\\p{N}]+/u)\n    .filter((w) => w.length > 3 && !STOP.has(w)));\n\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\nconst stories = $('Pre-LLM Dedupe').first().json.data || [];\nconst raw = String($input.first().json.text ?? $input.first().json.output ?? \"\");\n\nconst summaries = {};\ntry {\n  const cleaned = raw.replace(/```json|```/g, \"\").trim();\n  const arr = JSON.parse(cleaned.slice(cleaned.indexOf(\"[\"), cleaned.lastIndexOf(\"]\") + 1));\n  for (const s of arr) if (s && s.id) summaries[s.id] = String(s.summary ?? \"\").trim();\n} catch (e) {\n  // No usable summaries: stories fall back to teaser or title in Format Check.\n}\n\nconst kept = [];\nconst out = [];\nlet dropped = 0;\n\nfor (const s of stories) {\n  const summary = summaries[s.id] || \"\";\n  const words = sigWords(summary || s.title);\n  const dup = kept.find((k) => sameStory(k.wset, words));\n  if (dup) {\n    dropped++;\n    if (s.feed !== dup.feed && !dup.also.includes(s.feed)) dup.also.push(s.feed);\n    continue;\n  }\n  kept.push({ ...s, also: [...(s.also || [])], wset: words });\n  out.push({ id: s.id, summary });\n}\n\nreturn [{\n  json: {\n    data: kept.map(({ wset, ...rest }) => rest),\n    text: JSON.stringify(out),\n    dropped,\n  },\n}];"
+      }
+    },
+    {
+      "id": "929fe221-b069-4f81-8728-bb3f7b05e0bf",
+      "name": "Pre-LLM Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        64
+      ],
+      "parameters": {
+        "jsCode": "// PRE-LLM DEDUPE: drops a story whose title repeats a higher-ranked story.\n// Keeps the first copy (stories arrive already ordered by rank) and credits the other feed.\nconst DUP_MIN_COMMON = 3;\nconst DUP_RATIO = 0.51;\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\n\nconst sigWords = (text) => new Set(\n  String(text || \"\").toLowerCase().split(/[^\\p{L}\\p{N}]+/u)\n    .filter((w) => w.length > 3 && !STOP.has(w)));\n\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\nconst input = $input.first().json.data || [];\nconst kept = [];\nlet dropped = 0;\n\nfor (const s of input) {\n  const words = sigWords(s.title);\n  const dup = kept.find((k) => sameStory(k.wset, words));\n  if (dup) {\n    dropped++;\n    if (s.feed !== dup.feed && !dup.also.includes(s.feed)) dup.also.push(s.feed);\n    continue;\n  }\n  kept.push({ ...s, also: [...(s.also || [])], wset: words });\n}\n\nreturn [{ json: { data: kept.map(({ wset, ...rest }) => rest), dropped } }];"
+      }
+    },
+    {
+      "id": "c10c2358-9bfb-40dc-860e-492166ec0ba3",
+      "name": "Load Recent Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -720,
+        -70
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{ARTICLES_TABLE_ID}}",
+          "cachedResultName": "articles"
+        },
+        "returnAll": false,
+        "limit": 300,
+        "orderBy": true,
+        "orderByColumn": "sent_at",
+        "orderByDirection": "DESC"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3f23f549-c5c9-450f-8a35-949bccb972fc",
+      "name": "Prepare Articles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
         -48
       ],
-      "id": "5b19d4b8-322c-46c5-a097-c77ba08ad180",
-      "name": "Storage"
+      "parameters": {
+        "jsCode": "// Builds one articles-table row per story from each brief message that was just sent.\nconst CATEGORY = \"finance\";\nconst MODEL = \"ollama/qwen3.5:9b\";\nconst TZ = \"Europe/Rome\";\n\nlet chunks = [];\ntry {\n  chunks = $('Format Check').all().map((i) => i.json);\n} catch (e) {\n  return [];   // another branch ran (not the brief): nothing to store\n}\nif (!chunks.length) return [];\n\nconst sentAt = new Date().toISOString();\nconst briefDate = new Date().toLocaleDateString(\"en-CA\", { timeZone: TZ });\nconst rows = [];\n\n$input.all().forEach((item, idx) => {\n  let pi = item.pairedItem;\n  if (Array.isArray(pi)) pi = pi[0];\n  const src = pi && typeof pi.item === \"number\" ? pi.item : idx;\n  const chunk = chunks[src];\n  if (!chunk || !Array.isArray(chunk.stories) || !chunk.stories.length) return;\n  const out = item.json || {};\n  const res = out.result || out;\n  const chatId = res.chat && res.chat.id !== undefined ? String(res.chat.id) : \"\";\n  const msgId = res.message_id !== undefined ? String(res.message_id) : \"\";\n  for (const s of chunk.stories) {\n    rows.push({ json: {\n      article_key: String(s.key || \"\"),\n      category: CATEGORY,\n      brief_date: briefDate,\n      section: String(s.section || \"\"),\n      title: String(s.title || \"\"),\n      url: String(s.link || \"\"),\n      source: String(s.feed || \"\"),\n      also_sources: (s.also || []).join(\", \"),\n      keywords: JSON.stringify(s.keywords || []),\n      score: Number(s.score || 0),\n      tier: Number(s.tier || 0),\n      summary: String(s.summary || \"\"),\n      model: MODEL,\n      chat_id: chatId,\n      message_id: msgId,\n      sent_at: sentAt,\n    }});\n  }\n});\n\nreturn rows;"
+      }
+    },
+    {
+      "id": "9505ad22-738b-4a97-834d-331493f6732f",
+      "name": "Store Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2138,
+        -48
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{ARTICLES_TABLE_ID}}",
+          "cachedResultName": "articles"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "id": "article_key",
+              "displayName": "article_key",
+              "type": "string"
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "type": "string"
+            },
+            {
+              "id": "brief_date",
+              "displayName": "brief_date",
+              "type": "string"
+            },
+            {
+              "id": "section",
+              "displayName": "section",
+              "type": "string"
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "type": "string"
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "type": "string"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "also_sources",
+              "displayName": "also_sources",
+              "type": "string"
+            },
+            {
+              "id": "keywords",
+              "displayName": "keywords",
+              "type": "string"
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "type": "number"
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "type": "number"
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "type": "string"
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "type": "string"
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "type": "string"
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "type": "string"
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "article_key": "={{ $json.article_key }}",
+            "category": "={{ $json.category }}",
+            "brief_date": "={{ $json.brief_date }}",
+            "section": "={{ $json.section }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.url }}",
+            "source": "={{ $json.source }}",
+            "also_sources": "={{ $json.also_sources }}",
+            "keywords": "={{ $json.keywords }}",
+            "score": "={{ $json.score }}",
+            "tier": "={{ $json.tier }}",
+            "summary": "={{ $json.summary }}",
+            "model": "={{ $json.model }}",
+            "chat_id": "={{ $json.chat_id }}",
+            "message_id": "={{ $json.message_id }}",
+            "sent_at": "={{ $json.sent_at }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "e44e3a26-9d38-43cb-a5e8-3524b4041f0b",
+      "name": "Build Rating",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2338,
+        -48
+      ],
+      "parameters": {
+        "jsCode": "// Rating prompt: buttons for the top stories of this brief (up to 8). Routes to a fixed-size keyboard.\nconst LABEL = \"Daily Finance\";\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id && r.chat_id);\nif (!rows.length) return [];\nconst top = rows.slice(0, 8);\nreturn [{ json: {\n  chat_id: String(rows[0].chat_id),\n  text: \"Rate \" + LABEL + \" (\" + rows[0].brief_date + \"), stories 1-\" + top.length + \": tap 👍 or 👎.\",\n  rate: top.map((r) => ({ id: r.id })),\n  outIndex: top.length - 1,\n} }];"
+      }
+    },
+    {
+      "id": "69d7d80e-bbba-424f-82a0-07b0e5c9a8b0",
+      "name": "Parse Vote",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        96
+      ],
+      "parameters": {
+        "jsCode": "// Rating button press: callback_data = v1|<article row id>|<vote>\nconst out = [];\nfor (const it of $input.all()) {\n  const cq = (it.json || {}).callback_query || {};\n  const data = String(cq.data || \"\");\n  const m = data.match(/^v1\\|(\\d+)\\|(-?1)$/);\n  if (!m) continue;\n  const from = cq.from || {};\n  const msg = cq.message || {};\n  out.push({ json: {\n    query_id: String(cq.id || \"\"),\n    article_id: Number(m[1]),\n    vote: Number(m[2]),\n    user_id: String(from.id ?? \"\"),\n    username: String(from.username || from.first_name || \"\"),\n    chat_id: msg.chat ? String(msg.chat.id) : \"\",\n  } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "438e4658-3ac3-4537-b76a-f28f44a67aac",
+      "name": "Get Voted Article",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{ARTICLES_TABLE_ID}}",
+          "cachedResultName": "articles"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.article_id }}"
+            }
+          ]
+        },
+        "matchType": "anyCondition",
+        "returnAll": false,
+        "limit": 1
+      }
+    },
+    {
+      "id": "09a124f0-6de4-4a79-9b5e-136b03accb54",
+      "name": "Prepare Vote Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        96
+      ],
+      "parameters": {
+        "jsCode": "const v = $('Parse Vote').first().json;\nconst a = ($input.first() || {}).json || {};\nreturn [{ json: {\n  article_id: Number(v.article_id),\n  article_key: String(a.article_key || \"\"),\n  category: String(a.category || \"\"),\n  brief_date: String(a.brief_date || \"\"),\n  vote: Number(v.vote),\n  user_id: String(v.user_id || \"\"),\n  username: String(v.username || \"\"),\n  chat_id: String(v.chat_id || \"\"),\n  created_at: new Date().toISOString(),\n} }];"
+      }
+    },
+    {
+      "id": "1ca1309b-d496-46f2-8b3a-69702755be93",
+      "name": "Log Vote",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{VOTES_TABLE_ID}}",
+          "cachedResultName": "votes"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "id": "article_id",
+              "displayName": "article_id",
+              "type": "number"
+            },
+            {
+              "id": "article_key",
+              "displayName": "article_key",
+              "type": "string"
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "type": "string"
+            },
+            {
+              "id": "brief_date",
+              "displayName": "brief_date",
+              "type": "string"
+            },
+            {
+              "id": "vote",
+              "displayName": "vote",
+              "type": "number"
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "type": "string"
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "type": "string"
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "type": "string"
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "article_id": "={{ $json.article_id }}",
+            "article_key": "={{ $json.article_key }}",
+            "category": "={{ $json.category }}",
+            "brief_date": "={{ $json.brief_date }}",
+            "vote": "={{ $json.vote }}",
+            "user_id": "={{ $json.user_id }}",
+            "username": "={{ $json.username }}",
+            "chat_id": "={{ $json.chat_id }}",
+            "created_at": "={{ $json.created_at }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "3ec4894b-4fbb-4368-8adf-b968e6bdc324",
+      "name": "Vote Ack",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        96
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Parse Vote').first().json.query_id }}",
+        "additionalFields": {
+          "text": "={{ $('Parse Vote').first().json.vote === 1 ? 'Vote saved: 👍' : 'Vote saved: 👎' }}"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "acf0a0ba-2d74-4f7e-908f-77ae81a633b7",
+      "name": "Route Rating",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2558,
+        -48
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 8,
+        "output": "={{ $json.outIndex }}"
+      }
+    },
+    {
+      "id": "80c87370-cbd3-4ac6-b742-212a5001ecaf",
+      "name": "Rating 1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        -48
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "4aa2aeea-88eb-4d32-b835-3ec5d7166fd9",
+      "name": "Rating 2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        62
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "bfde6ea9-fdc0-4557-a30a-51728f9566f0",
+      "name": "Rating 3",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        172
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "4872da45-8ba0-4675-b439-e2d23c4c84eb",
+      "name": "Rating 4",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        282
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "904fbee7-d0d4-43d9-99f0-eefd55320313",
+      "name": "Rating 5",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        392
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "a97453e9-0be6-467a-a561-bd46b5821482",
+      "name": "Rating 6",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        502
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "6 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "6 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "4296415c-e3db-4ee8-95a0-4bdd537a90d1",
+      "name": "Rating 7",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        612
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "6 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "6 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "7 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "7 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
+    },
+    {
+      "id": "d873f73d-e654-4c16-82ca-3b741db5fc6a",
+      "name": "Rating 8",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2778,
+        722
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "6 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "6 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "7 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "7 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "8 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[7].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "8 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[7].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyFinance"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -333,6 +1592,11 @@
         [
           {
             "node": "Deterministic Filter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Parse Vote",
             "type": "main",
             "index": 0
           }
@@ -365,7 +1629,7 @@
       "main": [
         [
           {
-            "node": "Format Check",
+            "node": "Post-LLM Dedupe",
             "type": "main",
             "index": 0
           }
@@ -438,7 +1702,7 @@
       "main": [
         [
           {
-            "node": "Basic LLM Chain",
+            "node": "Pre-LLM Dedupe",
             "type": "main",
             "index": 0
           }
@@ -507,7 +1771,40 @@
         ]
       ]
     },
+    "Post-LLM Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Format Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-LLM Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load Recent Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Recent Articles": {
       "main": [
         [
           {
@@ -522,7 +1819,144 @@
       "main": [
         [
           {
-            "node": "Storage",
+            "node": "Prepare Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Articles": {
+      "main": [
+        [
+          {
+            "node": "Store Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Articles": {
+      "main": [
+        [
+          {
+            "node": "Build Rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vote": {
+      "main": [
+        [
+          {
+            "node": "Get Voted Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Voted Article": {
+      "main": [
+        [
+          {
+            "node": "Prepare Vote Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Vote Row": {
+      "main": [
+        [
+          {
+            "node": "Log Vote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Vote": {
+      "main": [
+        [
+          {
+            "node": "Vote Ack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Rating": {
+      "main": [
+        [
+          {
+            "node": "Route Rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Rating": {
+      "main": [
+        [
+          {
+            "node": "Rating 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 6",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 7",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 8",
             "type": "main",
             "index": 0
           }
@@ -533,13 +1967,11 @@
   "active": true,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate",
-    "availableInMCP": false,
-    "timeSavedMode": "fixed",
+    "availableInMCP": true,
     "errorWorkflow": "{{ERROR_WORKFLOW_ID}}",
-    "callerPolicy": "workflowsFromSameOwner",
     "timezone": "Europe/Rome",
-    "timeSavedPerExecution": 30
+    "timeSavedPerExecution": 30,
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "versionId": "{{VERSION_ID}}",
   "meta": {

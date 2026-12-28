@@ -1,0 +1,1280 @@
+{
+  "name": "WeeklyDigest",
+  "nodes": [
+    {
+      "id": "6119d7b3-6327-4390-9d1b-e5abfcfc50f9",
+      "name": "Weekly Sunday Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1940,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 19,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "595d6364-b077-4a65-873f-649467483f50",
+      "name": "Compute Week",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Week window for the Sunday recap: Monday..Sunday of the current week (Europe/Rome).\nconst TZ = \"Europe/Rome\";\nconst today = new Date().toLocaleDateString(\"en-CA\", { timeZone: TZ });\nconst p = today.split(\"-\").map(Number);\nconst t = Date.UTC(p[0], p[1] - 1, p[2]);\nconst dow = new Date(t).getUTCDay(); // 0 = Sunday\nconst offset = dow === 0 ? 6 : dow - 1;\nconst start = new Date(t - offset * 86400000);\nconst end = new Date(start.getTime() + 6 * 86400000);\nconst iso = (d) => d.toISOString().slice(0, 10);\nconst fmt = (d) => d.toLocaleDateString(\"en-GB\", { day: \"numeric\", month: \"short\", timeZone: \"UTC\" });\nreturn [{ json: {\n  period_start: iso(start),\n  period_end: iso(end),\n  label: fmt(start) + \" – \" + fmt(end) + \" \" + end.getUTCFullYear(),\n  run_date: today,\n} }];"
+      }
+    },
+    {
+      "id": "6572c7ef-0c19-4384-bb61-049c0fdb7375",
+      "name": "Read Week Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -1500,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{ARTICLES_TABLE_ID}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "brief_date",
+              "condition": "gte",
+              "keyValue": "={{ $json.period_start }}"
+            },
+            {
+              "keyName": "brief_date",
+              "condition": "lte",
+              "keyValue": "={{ $json.period_end }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "sent_at",
+        "orderByDirection": "ASC"
+      }
+    },
+    {
+      "id": "0e4f631c-67a6-495b-9445-4a30ccd21637",
+      "name": "Prepare Weekly Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1280,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Turns the week's stored articles into LLM context chunks plus the article index used for links and votes.\nconst CHUNK_CHARS = 12000;\nconst CATS = [\n  { key: \"digest\", title: \"DIGEST - world, Europe, Taiwan\" },\n  { key: \"tech\", title: \"TECH - Europe tech, AI labs, tools\" },\n  { key: \"finance\", title: \"FINANCE - institutional, market sentiment, watchlist\" },\n];\n\nconst week = $('Compute Week').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.brief_date >= week.period_start && r.brief_date <= week.period_end);\n\nconst byKey = new Map();\nfor (const r of rows) {\n  const k = String(r.article_key || r.url || r.title || \"\");\n  if (!k) continue;\n  if (!byKey.has(k)) {\n    let kw = [];\n    try { kw = JSON.parse(r.keywords || \"[]\"); } catch (e) { kw = []; }\n    byKey.set(k, {\n      id: Number(r.id),\n      ids: [Number(r.id)],\n      category: String(r.category || \"\"),\n      brief_date: String(r.brief_date || \"\"),\n      section: String(r.section || \"\"),\n      title: String(r.title || \"\"),\n      url: String(r.url || \"\"),\n      source: String(r.source || \"\"),\n      summary: String(r.summary || \"\"),\n      keywords: Array.isArray(kw) ? kw : [],\n    });\n  } else {\n    const e = byKey.get(k);\n    const id = Number(r.id);\n    if (!e.ids.includes(id)) e.ids.push(id);\n  }\n}\n\nconst articles = Array.from(byKey.values());\narticles.forEach((a, i) => { a.ref = \"a\" + (i + 1); });\n\nconst counts = { article_count: articles.length, digest_count: 0, tech_count: 0, finance_count: 0 };\nfor (const a of articles) {\n  if (a.category === \"digest\") counts.digest_count++;\n  else if (a.category === \"tech\") counts.tech_count++;\n  else if (a.category === \"finance\") counts.finance_count++;\n}\nif (!articles.length) return [];\n\nconst clean = (s) => String(s ?? \"\").replace(/\\s+/g, \" \").trim();\nconst lines = [];\nfor (const c of CATS) {\n  const items = articles.filter((a) => a.category === c.key).sort((x, y) => (x.brief_date < y.brief_date ? -1 : x.brief_date > y.brief_date ? 1 : 0));\n  if (!items.length) continue;\n  lines.push(\"=== \" + c.title + \" (\" + items.length + \" articles) ===\");\n  for (const a of items) {\n    lines.push(\"[\" + a.ref + \"] \" + a.brief_date + \" · \" + clean(a.section) + \" · \" + clean(a.title) + (a.summary ? \" — \" + clean(a.summary) : \"\"));\n  }\n  lines.push(\"\");\n}\n\nconst chunks = [];\nlet cur = \"\";\nfor (const ln of lines) {\n  if (cur && cur.length + 1 + ln.length > CHUNK_CHARS) { chunks.push(cur); cur = ln; }\n  else cur = cur ? cur + \"\\n\" + ln : ln;\n}\nif (cur.trim()) chunks.push(cur);\nif (!chunks.length) return [];\n\nconst head = \"You are summarising PART {PART} OF {TOTAL} of one week of stored news briefs (\" + week.label + \").\\n\\n\" +\n  \"Write compact factual notes for THIS PART ONLY, in English:\\n\" +\n  \"- Use at most 6 short bullet lines per category present (Digest = world, Europe, Taiwan; Tech; Finance).\\n\" +\n  \"- Each bullet: one theme or fact, then the refs of the articles it comes from, like [a12][a3].\\n\" +\n  \"- Keep names, numbers, dates and amounts exactly as written.\\n\" +\n  \"- Use only the articles below. Do not add outside knowledge, opinion or advice.\\n\" +\n  \"- Plain text only: no markdown symbols, no emojis. At most 300 words.\\n\\n\" +\n  \"Articles:\\n\";\n\nreturn chunks.map((chunk, i) => {\n  const chunk_prompt = head.replace(\"{PART}\", String(i + 1)).replace(\"{TOTAL}\", String(chunks.length)) + chunk;\n  return { json: {\n    period_start: week.period_start,\n    period_end: week.period_end,\n    label: week.label,\n    article_count: counts.article_count,\n    digest_count: counts.digest_count,\n    tech_count: counts.tech_count,\n    finance_count: counts.finance_count,\n    part: i + 1,\n    total: chunks.length,\n    chunk_prompt,\n    articles: i === 0 ? articles : undefined,\n  } };\n});"
+      }
+    },
+    {
+      "id": "0f173824-b2ec-4ba7-9d3c-58b69f25bf61",
+      "name": "Write Chunk Notes",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -1000,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chunk_prompt }}",
+        "batching": {
+          "batchSize": 1
+        }
+      }
+    },
+    {
+      "id": "b4016a3f-e394-4bf2-a104-2f47d1eebf05",
+      "name": "Ollama Chunk Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        -980,
+        140
+      ],
+      "parameters": {
+        "model": "qwen3.5:9b",
+        "options": {
+          "think": false,
+          "numCtx": 8192
+        }
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "{{OLLAMA_CREDENTIAL_ID}}",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "id": "778a8310-3007-42be-9f97-2799c233db56",
+      "name": "Combine Notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Joins the per-chunk notes and writes the final recap prompt.\nconst first = $('Prepare Weekly Context').first().json;\nconst notes = $input.all().map((it, i) => {\n  const j = it.json || {};\n  let t = String(j.text ?? j.output ?? \"\").trim();\n  t = t.replace(/^```[a-z]*\\s*/i, \"\").replace(/```$/, \"\").trim();\n  return \"Part \" + (i + 1) + \":\\n\" + t;\n}).join(\"\\n\\n\");\n\nconst recap_prompt = [\n  \"You are writing the Sunday weekly recap of Lorenzo's daily briefs (DailyDigest, DailyTech, DailyFinance) for \" + first.label + \".\",\n  \"The notes below come from \" + first.article_count + \" articles sent that week (digest \" + first.digest_count + \", tech \" + first.tech_count + \", finance \" + first.finance_count + \"). Text like [a12] is a ref to one article.\",\n  \"\",\n  \"Reply with plain text in EXACTLY this shape: the six heading lines, short lines starting with \\\"- \\\" under each, and nothing else (no title, no intro, no closing):\",\n  \"\",\n  \"Week in 5 lines\",\n  \"- ...\",\n  \"- ...\",\n  \"- ...\",\n  \"- ...\",\n  \"- ...\",\n  \"Digest\",\n  \"- ...\",\n  \"Tech\",\n  \"- ...\",\n  \"Finance\",\n  \"- ...\",\n  \"Worth your time\",\n  \"- ...\",\n  \"\",\n  \"Rules:\",\n  \"- Start immediately with the line \\\"Week in 5 lines\\\".\",\n  \"- \\\"Week in 5 lines\\\": exactly 5 lines, one sentence each, the week's biggest things.\",\n  \"- Digest: 3 or 4 lines on world, Europe and Taiwan. Tech: 3 or 4 lines. Finance: 3 or 4 lines. Worth your time: 3 lines, one article each.\",\n  \"- Every line ends with the refs of the articles it comes from, like [a12][a3].\",\n  \"- Only use facts from the notes. Only use refs that appear in the notes; never invent one. No URLs.\",\n  \"- Keep names, numbers and dates exactly as in the notes.\",\n  \"- No advice (buy/sell/hold), no predictions, no outside knowledge. No markdown symbols, no emojis.\",\n  \"- Whole reply under 2600 characters.\",\n  \"\",\n  \"Notes:\",\n  notes,\n].join(\"\\n\");\n\nreturn [{ json: {\n  period_start: first.period_start,\n  period_end: first.period_end,\n  label: first.label,\n  article_count: first.article_count,\n  digest_count: first.digest_count,\n  tech_count: first.tech_count,\n  finance_count: first.finance_count,\n  notes,\n  recap_prompt,\n} }];"
+      }
+    },
+    {
+      "id": "8bc306bc-d761-4c27-8532-0f87c6af7702",
+      "name": "Write Weekly Recap",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -500,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.recap_prompt }}"
+      }
+    },
+    {
+      "id": "4475eca5-2706-4ac2-887d-2f9b992bdf26",
+      "name": "Ollama Recap Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        140
+      ],
+      "parameters": {
+        "model": "qwen3.5:9b",
+        "options": {
+          "think": false,
+          "numCtx": 8192
+        }
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "{{OLLAMA_CREDENTIAL_ID}}",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "id": "2acefc9f-e402-458a-a004-c4ab0461ddd4",
+      "name": "Build Recap Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -250,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Formats the model's recap: refs become source links, then split into Telegram-size messages.\nconst ctx = $('Prepare Weekly Context').first().json;\nconst firstIn = $input.first().json || {};\nlet text = String(firstIn.text ?? firstIn.output ?? \"\").trim();\ntext = text.replace(/^```[a-z]*\\s*/i, \"\").replace(/```$/, \"\").trim();\ntext = text.replace(/\\*\\*(.*?)\\*\\*/g, \"$1\").replace(/^#+\\s*/gm, \"\");\n\nconst byRef = new Map((ctx.articles || []).map((a) => [a.ref, a]));\nconst esc = (s) => String(s).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\nconst escAttr = (s) => esc(s).replace(/\"/g, \"&quot;\");\nconst linkFor = (a) => {\n  const href = /^https?:\\/\\//i.test(a.url || \"\") ? escAttr(a.url) : \"\";\n  const name = esc(a.source || \"source\");\n  return href ? '<a href=\"' + href + '\">' + name + \"</a>\" : name;\n};\n\nfunction linkRefs(plain) {\n  const parts = plain.split(/\\[a(\\d+)\\]/g);\n  let out = \"\";\n  for (let i = 0; i < parts.length; i++) {\n    if (i % 2 === 0) out += esc(parts[i]);\n    else {\n      const a = byRef.get(\"a\" + parts[i]);\n      if (a) out += \" (\" + linkFor(a) + \")\";\n    }\n  }\n  return out;\n}\n\nconst HEADS = [/^week in 5 lines/i, /^digest\\b/i, /^tech\\b/i, /^finance\\b/i, /^worth your time/i];\nconst lines = text.split(/\\r?\\n/).map((ln) => {\n  const raw = ln.trim();\n  if (!raw) return \"\";\n  const bare = raw.replace(/^[-•*]\\s*/, \"\");\n  let html = linkRefs(raw);\n  if (bare.length < 80 && HEADS.some((r) => r.test(bare))) html = \"<b>\" + html.replace(/^[-•*]\\s*/, \"\") + \"</b>\";\n  return html;\n});\n\nconst header = \"<b>Weekly Digest - \" + esc(ctx.label) + \"</b>\\n\" + ctx.article_count + \" stories: \" + ctx.digest_count + \" digest, \" + ctx.tech_count + \" tech, \" + ctx.finance_count + \" finance\";\nconst full = (header + \"\\n\\n\" + lines.join(\"\\n\")).replace(/\\n{3,}/g, \"\\n\\n\").trim();\n\nconst MAX = 3900;\nconst out = [];\nlet cur = \"\";\nfor (const ln of full.split(\"\\n\")) {\n  const cand = cur ? cur + \"\\n\" + ln : ln;\n  if (cur && cand.length > MAX) { out.push(cur); cur = ln; }\n  else cur = cand;\n}\nif (cur.trim()) out.push(cur);\n\nreturn out.map((message, i) => ({ json: { message, part: i + 1, total: out.length, recap_html: full } }));"
+      }
+    },
+    {
+      "id": "711a8d59-2c45-4be2-99c4-6a178a45d644",
+      "name": "Send Recap",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -20,
+        0
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "id": "c26a51bc-0c48-4732-9edf-23617d55dd0d",
+      "name": "Prepare Recap Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One weekly_recaps row per delivery (after the recap messages were sent).\nconst ctx = $('Prepare Weekly Context').first().json;\nconst ids = [];\nfor (const it of $input.all()) {\n  const out = it.json || {};\n  const res = out.result || out;\n  if (res && res.message_id !== undefined) ids.push(String(res.message_id));\n}\nreturn [{ json: {\n  period_start: ctx.period_start,\n  period_end: ctx.period_end,\n  article_count: Number(ctx.article_count || 0),\n  digest_count: Number(ctx.digest_count || 0),\n  tech_count: Number(ctx.tech_count || 0),\n  finance_count: Number(ctx.finance_count || 0),\n  recap_text: String($('Build Recap Messages').first().json.recap_html || \"\"),\n  model: \"ollama/qwen3.5:9b\",\n  message_id: ids.join(\",\"),\n  delivered_at: new Date().toISOString(),\n} }];"
+      }
+    },
+    {
+      "id": "f9d75733-df00-44c9-b163-c07520d6bf04",
+      "name": "Store Recap",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        420,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WEEKLY_RECAPS_TABLE_ID}}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "id": "period_start",
+              "displayName": "period_start",
+              "type": "string"
+            },
+            {
+              "id": "period_end",
+              "displayName": "period_end",
+              "type": "string"
+            },
+            {
+              "id": "article_count",
+              "displayName": "article_count",
+              "type": "number"
+            },
+            {
+              "id": "digest_count",
+              "displayName": "digest_count",
+              "type": "number"
+            },
+            {
+              "id": "tech_count",
+              "displayName": "tech_count",
+              "type": "number"
+            },
+            {
+              "id": "finance_count",
+              "displayName": "finance_count",
+              "type": "number"
+            },
+            {
+              "id": "recap_text",
+              "displayName": "recap_text",
+              "type": "string"
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "type": "string"
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "type": "string"
+            },
+            {
+              "id": "delivered_at",
+              "displayName": "delivered_at",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "period_start": "={{ $json.period_start }}",
+            "period_end": "={{ $json.period_end }}",
+            "article_count": "={{ $json.article_count }}",
+            "digest_count": "={{ $json.digest_count }}",
+            "tech_count": "={{ $json.tech_count }}",
+            "finance_count": "={{ $json.finance_count }}",
+            "recap_text": "={{ $json.recap_text }}",
+            "model": "={{ $json.model }}",
+            "message_id": "={{ $json.message_id }}",
+            "delivered_at": "={{ $json.delivered_at }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5231bfc3-5a59-425a-ba32-e318ea45ff10",
+      "name": "Read Votes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{VOTES_TABLE_ID}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "brief_date",
+              "condition": "gte",
+              "keyValue": "={{ $('Compute Week').first().json.period_start }}"
+            },
+            {
+              "keyName": "brief_date",
+              "condition": "lte",
+              "keyValue": "={{ $('Compute Week').first().json.period_end }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "eb0fa2b1-81aa-4c55-a580-2f8ff05aef52",
+      "name": "Read Weights",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        860,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{KEYWORD_WEIGHTS_TABLE_ID}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ac445e2a-7ed4-47a3-8a41-c5b1d65a1a71",
+      "name": "Propose Weights",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Code (never the LLM) proposes keyword weight changes from the week's votes.\n// Rules: latest tap per person per article counts; a keyword needs MIN_VOTES votes this week;\n// weight decays 10% toward 1.0 each week, moves STEP per net vote (max MAX_STEP), stays within MIN_W..MAX_W.\nconst MIN_VOTES = 2;\nconst STEP = 0.1;\nconst MAX_STEP = 0.3;\nconst DECAY = 0.9;\nconst MIN_W = 0.5;\nconst MAX_W = 2.0;\nconst MIN_CHANGE = 0.05;\nconst MAX_PROPOSALS = 6;\n\nconst ctx = $('Prepare Weekly Context').first().json;\nconst week = $('Compute Week').first().json;\nconst articles = ctx.articles || [];\nconst votesRaw = $('Read Votes').all().map((i) => i.json).filter((r) => r && r.article_id !== undefined && r.article_id !== null);\nconst weightsRaw = $('Read Weights').all().map((i) => i.json).filter((r) => r && r.keyword);\n\nconst byArticleId = new Map();\nfor (const a of articles) for (const id of (a.ids || [a.id])) byArticleId.set(Number(id), a);\n\nconst latest = new Map();\nfor (const v of votesRaw) {\n  const key = String(v.article_id) + \"|\" + String(v.user_id || v.username || \"\");\n  const prev = latest.get(key);\n  if (!prev || Number(v.id || 0) >= Number(prev.id || 0)) latest.set(key, v);\n}\n\nconst kw = new Map();\nfor (const v of latest.values()) {\n  const a = byArticleId.get(Number(v.article_id));\n  if (!a) continue;\n  const vote = Number(v.vote) === 1 ? 1 : (Number(v.vote) === -1 ? -1 : 0);\n  if (!vote) continue;\n  for (const k of (a.keywords || [])) {\n    const name = String(k).trim();\n    if (!name) continue;\n    if (!kw.has(name)) kw.set(name, { votes: 0, net: 0 });\n    const e = kw.get(name);\n    e.votes++;\n    e.net += vote;\n  }\n}\n\nconst weightMap = new Map();\nfor (const w of weightsRaw) weightMap.set(String(w.keyword), Number(w.weight));\nconst round2 = (x) => Math.round(x * 100) / 100;\nconst clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));\n\nconst proposals = [];\nfor (const [keyword, s] of kw.entries()) {\n  if (s.votes < MIN_VOTES || s.net === 0) continue;\n  const current = weightMap.has(keyword) ? weightMap.get(keyword) : 1.0;\n  const base = 1 + (current - 1) * DECAY;\n  const delta = clamp(s.net * STEP, -MAX_STEP, MAX_STEP);\n  const next = clamp(round2(base + delta), MIN_W, MAX_W);\n  if (Math.abs(next - current) < MIN_CHANGE) continue;\n  const bp = Math.round(next * 100);\n  const callback = \"w1|\" + Buffer.from(keyword, \"utf8\").toString(\"base64url\") + \"|\" + bp;\n  if (Buffer.byteLength(callback, \"utf8\") > 64) continue;\n  proposals.push({ keyword, from: round2(current), to: next, bp, net: s.net, votes: s.votes, callback });\n}\nproposals.sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from) || b.votes - a.votes);\nconst top = proposals.slice(0, MAX_PROPOSALS);\n\nreturn [{ json: {\n  period_start: week.period_start,\n  period_end: week.period_end,\n  label: ctx.label,\n  votes_count: latest.size,\n  proposals: top,\n  has: top.length > 0,\n} }];"
+      }
+    },
+    {
+      "id": "87a60ed0-0be4-4988-b68a-ee049ab9be4b",
+      "name": "Has Proposals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.has }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "c78a29d3-6a7e-4988-98d0-8b5f46a49151",
+      "name": "Build Proposal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -140
+      ],
+      "parameters": {
+        "jsCode": "const p = $input.first().json || {};\nconst list = p.proposals || [];\nconst lines = [\"Keyword weight changes proposed for \" + p.label + \":\", \"\"];\nlist.forEach((x, i) => {\n  const sign = x.net > 0 ? \"+\" : \"\";\n  lines.push((i + 1) + \". \" + x.keyword + \": \" + Number(x.from).toFixed(2) + \" → \" + Number(x.to).toFixed(2) + \" (\" + x.votes + \" votes, net \" + sign + x.net + \")\");\n});\nlines.push(\"\", \"Tap a keyword to approve that change, or Skip.\");\nlines.push(\"Rules (code): min 2 votes, ±0.1 per net vote (max ±0.3), 10% weekly decay, weight 0.5–2.0.\");\nreturn [{ json: { text: lines.join(\"\\n\"), proposals: list, outIndex: Math.max(0, list.length - 1) } }];"
+      }
+    },
+    {
+      "id": "856e375a-1337-4281-9c2b-0a113b735339",
+      "name": "Route Proposal",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1740,
+        -140
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 6,
+        "output": "={{ $json.outIndex }}"
+      }
+    },
+    {
+      "id": "4541609c-6bfb-432e-aea4-9f94756560e2",
+      "name": "Proposal 1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        -140
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $('Build Proposal').first().json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[0].keyword }}: {{ $('Build Proposal').first().json.proposals[0].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[0].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[0].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Skip",
+                    "additionalFields": {
+                      "callback_data": "w1|skip|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "id": "a1e4549f-35be-45d2-b674-f376297f08ee",
+      "name": "Proposal 2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        -25
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $('Build Proposal').first().json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[0].keyword }}: {{ $('Build Proposal').first().json.proposals[0].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[0].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[0].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[1].keyword }}: {{ $('Build Proposal').first().json.proposals[1].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[1].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[1].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Skip",
+                    "additionalFields": {
+                      "callback_data": "w1|skip|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "id": "b2752ba4-bc06-4755-987f-b3234657ced8",
+      "name": "Proposal 3",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        90
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $('Build Proposal').first().json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[0].keyword }}: {{ $('Build Proposal').first().json.proposals[0].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[0].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[0].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[1].keyword }}: {{ $('Build Proposal').first().json.proposals[1].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[1].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[1].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[2].keyword }}: {{ $('Build Proposal').first().json.proposals[2].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[2].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[2].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Skip",
+                    "additionalFields": {
+                      "callback_data": "w1|skip|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "id": "9f2c7d78-48aa-4afa-981d-156ea00b669a",
+      "name": "Proposal 4",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        205
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $('Build Proposal').first().json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[0].keyword }}: {{ $('Build Proposal').first().json.proposals[0].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[0].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[0].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[1].keyword }}: {{ $('Build Proposal').first().json.proposals[1].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[1].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[1].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[2].keyword }}: {{ $('Build Proposal').first().json.proposals[2].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[2].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[2].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[3].keyword }}: {{ $('Build Proposal').first().json.proposals[3].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[3].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[3].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Skip",
+                    "additionalFields": {
+                      "callback_data": "w1|skip|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "id": "d98817a8-eef3-43bc-8ed8-87dad2f5c053",
+      "name": "Proposal 5",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        320
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $('Build Proposal').first().json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[0].keyword }}: {{ $('Build Proposal').first().json.proposals[0].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[0].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[0].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[1].keyword }}: {{ $('Build Proposal').first().json.proposals[1].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[1].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[1].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[2].keyword }}: {{ $('Build Proposal').first().json.proposals[2].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[2].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[2].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[3].keyword }}: {{ $('Build Proposal').first().json.proposals[3].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[3].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[3].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[4].keyword }}: {{ $('Build Proposal').first().json.proposals[4].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[4].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[4].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Skip",
+                    "additionalFields": {
+                      "callback_data": "w1|skip|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "id": "8d79d88d-c8b6-4c0d-81da-1c33f0686b2c",
+      "name": "Proposal 6",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        435
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $('Build Proposal').first().json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[0].keyword }}: {{ $('Build Proposal').first().json.proposals[0].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[0].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[0].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[1].keyword }}: {{ $('Build Proposal').first().json.proposals[1].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[1].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[1].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[2].keyword }}: {{ $('Build Proposal').first().json.proposals[2].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[2].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[2].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[3].keyword }}: {{ $('Build Proposal').first().json.proposals[3].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[3].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[3].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[4].keyword }}: {{ $('Build Proposal').first().json.proposals[4].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[4].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[4].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=✅ {{ $('Build Proposal').first().json.proposals[5].keyword }}: {{ $('Build Proposal').first().json.proposals[5].from.toFixed(2) }} → {{ $('Build Proposal').first().json.proposals[5].to.toFixed(2) }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('Build Proposal').first().json.proposals[5].callback }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Skip",
+                    "additionalFields": {
+                      "callback_data": "w1|skip|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    },
+    {
+      "id": "7c18f0f9-1fe7-40a6-8b7c-ba8c91bec44d",
+      "name": "Send No Proposal",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1520,
+        140
+      ],
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "=No keyword weight changes proposed this week ({{ $json.votes_count }} votes)."
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyDigest"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Weekly Sunday Trigger": {
+      "main": [
+        [
+          {
+            "node": "Compute Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Week": {
+      "main": [
+        [
+          {
+            "node": "Read Week Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Week Articles": {
+      "main": [
+        [
+          {
+            "node": "Prepare Weekly Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Weekly Context": {
+      "main": [
+        [
+          {
+            "node": "Write Chunk Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Chunk Notes": {
+      "main": [
+        [
+          {
+            "node": "Combine Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chunk Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write Chunk Notes",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Notes": {
+      "main": [
+        [
+          {
+            "node": "Write Weekly Recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Weekly Recap": {
+      "main": [
+        [
+          {
+            "node": "Build Recap Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Recap Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write Weekly Recap",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Recap Messages": {
+      "main": [
+        [
+          {
+            "node": "Send Recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Recap": {
+      "main": [
+        [
+          {
+            "node": "Prepare Recap Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Recap Row": {
+      "main": [
+        [
+          {
+            "node": "Store Recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Recap": {
+      "main": [
+        [
+          {
+            "node": "Read Votes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Votes": {
+      "main": [
+        [
+          {
+            "node": "Read Weights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Weights": {
+      "main": [
+        [
+          {
+            "node": "Propose Weights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Propose Weights": {
+      "main": [
+        [
+          {
+            "node": "Has Proposals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Proposals?": {
+      "main": [
+        [
+          {
+            "node": "Build Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send No Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Proposal": {
+      "main": [
+        [
+          {
+            "node": "Route Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Proposal": {
+      "main": [
+        [
+          {
+            "node": "Proposal 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Proposal 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Proposal 3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Proposal 4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Proposal 5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Proposal 6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "{{ERROR_WORKFLOW_ID}}",
+    "timezone": "Europe/Rome",
+    "timeSavedPerExecution": 30
+  },
+  "versionId": "{{VERSION_ID}}",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "{{N8N_INSTANCE_ID}}"
+  },
+  "nodeGroups": [
+    {
+      "id": "0856bf1f-95ec-4493-b640-624430055590",
+      "name": "Read the week",
+      "nodeNames": [
+        "Compute Week",
+        "Read Week Articles",
+        "Prepare Weekly Context"
+      ],
+      "description": "Finds the Mon-Sun window, loads those rows from the articles store and builds the week context."
+    },
+    {
+      "id": "3684867d-c685-40a0-8b82-cca9a6ffa614",
+      "name": "Write the recap",
+      "nodeNames": [
+        "Write Chunk Notes",
+        "Ollama Chunk Model",
+        "Combine Notes",
+        "Write Weekly Recap",
+        "Ollama Recap Model",
+        "Build Recap Messages"
+      ],
+      "description": "Ollama writes chunk notes, then the recap; code turns refs into source links and splits the messages."
+    },
+    {
+      "id": "f9c6aa28-cca2-4444-87b3-03b926973a62",
+      "name": "Send and store",
+      "nodeNames": [
+        "Send Recap",
+        "Prepare Recap Row",
+        "Store Recap"
+      ],
+      "description": "Posts the recap to the DailyDigest group and saves it in weekly_recaps."
+    },
+    {
+      "id": "abcf83b4-9625-42db-8ff3-b7b976316ee9",
+      "name": "Weight proposal",
+      "nodeNames": [
+        "Read Votes",
+        "Read Weights",
+        "Propose Weights",
+        "Has Proposals?",
+        "Build Proposal",
+        "Route Proposal",
+        "Proposal 1",
+        "Proposal 2",
+        "Proposal 3",
+        "Proposal 4",
+        "Proposal 5",
+        "Proposal 6",
+        "Send No Proposal"
+      ],
+      "description": "Code proposes keyword weight changes from the week votes and sends approve buttons."
+    }
+  ],
+  "id": "{{WORKFLOW_ID}}",
+  "tags": []
+}

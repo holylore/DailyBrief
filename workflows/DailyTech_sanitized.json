@@ -2,6 +2,14 @@
   "name": "DailyTech",
   "nodes": [
     {
+      "id": "6db55f31-9d29-48fb-a051-151774b8e43f",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -592,
+        352
+      ],
       "parameters": {
         "rule": {
           "interval": [
@@ -10,17 +18,17 @@
             }
           ]
         }
-      },
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.3,
-      "position": [
-        -592,
-        352
-      ],
-      "id": "9f218390-a09b-4ec9-ac28-c561c95a84a0",
-      "name": "Schedule Trigger"
+      }
     },
     {
+      "id": "5bbc049b-c51c-4b8a-9108-c05a65d410c5",
+      "name": "Basic LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1424,
+        336
+      ],
       "parameters": {
         "promptType": "define",
         "text": "=You are an editor writing a daily technology brief in English for a European reader who builds with AI tools, automation and developer software.\n\nYou receive a JSON array of news stories. Each story has:\n- id: identifier, return it unchanged\n- section: the section name, for your context only\n- title: the headline\n- body: article text extracted from the page (may be empty)\n- teaser: short description from the RSS feed (may be empty)\n\nWrite one summary for EVERY story.\n\nRules:\n- Use body as the main source. If body is empty, use teaser. If both are empty or unclear, use only the title and write one short sentence.\n- Report only what the text states. Do not explain why it matters, add context, predict outcomes or draw conclusions.\n- Use only facts present in the provided text. Do not add names, numbers, places, dates, version numbers or causes that are not in it. Do not use your own knowledge.\n- Keep every product name, model name, version number, benchmark result, price, date and proper name exactly as written.\n- For tools and releases, state what changed or what is new, if the text says so. Do not recommend or rate them.\n- If the text is in a language other than English, translate it. Keep names of people, companies and products unchanged.\n- Each summary is one or two sentences, clear and readable, and at most 200 characters.\n- Do not mention the source name, the section or the email newsletter.\n- Do not merge stories, skip stories, or change ids.\n- Plain text only: no markdown, no asterisks, no bullet symbols, no emojis.\n\nOutput only a JSON array, with no text before or after and no code fences:\n[{\"id\": \"s1\", \"summary\": \"...\"}, {\"id\": \"s2\", \"summary\": \"...\"}]\n\nReturn exactly one object per input story, in the same order as the input.\n\nStories:\n{{ JSON.stringify($json.data) }}",
@@ -29,69 +37,72 @@
         },
         "batching": {}
       },
-      "type": "@n8n/n8n-nodes-langchain.chainLlm",
-      "typeVersion": 1.9,
-      "position": [
-        1248,
-        336
-      ],
-      "id": "8dac2ff8-9225-4e5e-b068-f4f0bf2098d1",
-      "name": "Basic LLM Chain"
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
     },
     {
-      "parameters": {
-        "options": {}
-      },
+      "id": "9b00b26c-c6a9-4430-88ac-c2e969218cc7",
+      "name": "XML",
       "type": "n8n-nodes-base.xml",
       "typeVersion": 1,
       "position": [
         -144,
         352
       ],
-      "id": "e258dc65-1e73-4abb-92c2-4053f3f261e7",
-      "name": "XML",
+      "parameters": {
+        "options": {}
+      },
       "onError": "continueErrorOutput"
     },
     {
-      "parameters": {
-        "jsCode": "return [\n  // Europe Tech & Startups\n  { json: { name: \"Tech.eu\",         url: \"https://tech.eu/feed/\" } },\n  { json: { name: \"Sifted\",          url: \"https://sifted.eu/feed/\" } },\n  { json: { name: \"The Next Web\",    url: \"https://thenextweb.com/feed\" } },\n\n  // AI Labs & Industry\n  { json: { name: \"TechCrunch AI\",   url: \"https://techcrunch.com/category/artificial-intelligence/feed/\" } },\n  { json: { name: \"AI Rundown\",      url: \"https://kill-the-newsletter.com/feeds/3egrv404vvm1l3bdgsel.xml\" } },\n  { json: { name: \"NVIDIA Blog\",     url: \"https://blogs.nvidia.com/feed/\" } },\n  { json: { name: \"OpenAI\",          url: \"https://openai.com/blog/rss.xml\" } },\n  { json: { name: \"Anthropic (mirror)\", url: \"https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml\" } },\n  { json: { name: \"Google DeepMind\", url: \"https://deepmind.google/blog/rss.xml\" } },\n\n  // Tools & Automation\n  { json: { name: \"Hacker News\",     url: \"https://news.ycombinator.com/rss\" } },\n  { json: { name: \"n8n\",             url: \"https://blog.n8n.io/rss/\" } },\n  { json: { name: \"Docker\",          url: \"https://www.docker.com/blog/feed/\" } },\n];"
-      },
+      "id": "a8a22fe0-06cf-4f97-bc03-9f10d935b59b",
+      "name": "RSS Sources",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         -448,
         352
       ],
-      "id": "683ce11c-d383-46dc-a5f6-32ecaed11832",
-      "name": "RSS Sources"
+      "parameters": {
+        "jsCode": "return [\n  // Europe Tech & Startups\n  { json: { name: \"Tech.eu\",         url: \"https://tech.eu/feed/\" } },\n  { json: { name: \"Sifted\",          url: \"https://sifted.eu/feed/\" } },\n  { json: { name: \"The Next Web\",    url: \"https://thenextweb.com/feed\" } },\n\n  // AI Labs & Industry\n  { json: { name: \"TechCrunch AI\",   url: \"https://techcrunch.com/category/artificial-intelligence/feed/\" } },\n  { json: { name: \"AI Rundown\",      url: \"https://kill-the-newsletter.com/feeds/3egrv404vvm1l3bdgsel.xml\" } },\n  { json: { name: \"NVIDIA Blog\",     url: \"https://blogs.nvidia.com/feed/\" } },\n  { json: { name: \"OpenAI\",          url: \"https://openai.com/blog/rss.xml\" } },\n  { json: { name: \"Anthropic (mirror)\", url: \"https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml\" } },\n  { json: { name: \"Google DeepMind\", url: \"https://deepmind.google/blog/rss.xml\" } },\n\n  // Tools & Automation\n  { json: { name: \"Hacker News\",     url: \"https://news.ycombinator.com/rss\" } },\n  { json: { name: \"n8n\",             url: \"https://blog.n8n.io/rss/\" } },\n  { json: { name: \"Docker\",          url: \"https://www.docker.com/blog/feed/\" } },\n];"
+      }
     },
     {
-      "parameters": {
-        "jsCode": "// ---------- SETTINGS ----------\nconst WINDOW_MS = 36 * 60 * 60 * 1000;        // only items published in the last 36h\nconst MEMORY_MS = 5 * 24 * 60 * 60 * 1000;    // how long sent stories are remembered\nconst DUP_MIN_COMMON = 3;                     // shared significant words needed to call two titles the same story\nconst DUP_RATIO = 0.6;\nconst TEASER_LIMIT = 400;                     // RSS teaser kept as fallback\nconst now = Date.now();\n\nconst SECTION = {\n  EUROPE: \"Europe Tech & Startups\",\n  AI:     \"AI Labs & Industry\",\n  TOOLS:  \"Tools & Automation\",\n};\nconst PRINT_ORDER = [\"EUROPE\", \"AI\", \"TOOLS\"];\nconst QUOTA = { EUROPE: 4, AI: 6, TOOLS: 2 };\n\n// ---------- SOURCES: name comes from the RSS Sources node, section is fixed per name ----------\nconst SECTION_OF = {\n  \"Tech.eu\": \"EUROPE\", \"Sifted\": \"EUROPE\", \"The Next Web\": \"EUROPE\",\n  \"TechCrunch AI\": \"AI\", \"AI Rundown\": \"AI\", \"NVIDIA Blog\": \"AI\",\n  \"OpenAI\": \"AI\", \"Anthropic (mirror)\": \"AI\", \"Google DeepMind\": \"AI\",\n  \"Hacker News\": \"TOOLS\", \"n8n\": \"TOOLS\", \"Docker\": \"TOOLS\",\n};\n\n// ---------- FILTERS (carried over from DailyDigest, do not remove without asking) ----------\nconst NOISE = [\"sport\", \"sports\", \"football\", \"soccer\", \"basketball\", \"baseball\", \"tennis\", \"golf\",\n  \"cricket\", \"rugby\", \"hockey\", \"olympic\", \"olympics\", \"World Cup\", \"championship\", \"tournament\",\n  \"league\", \"Asian Games\", \"Para Games\", \"Paralympic\", \"festival\", \"concert\", \"exhibition\",\n  \"ceremony\", \"gala\", \"municipal\", \"mayor\", \"city council\", \"regional council\", \"local election\",\n  \"celebrity\", \"box office\", \"red carpet\"];\n\n// ---------- PRIORITY KEYWORDS ----------\n// Crucial = 2 points, minor = 1 point. A title match counts double.\nconst CRUCIAL = [\n  // AI models and products\n  \"AI\", \"artificial intelligence\", \"LLM\", \"agent\", \"agents\", \"open-source\", \"open source\",\n  \"Claude\", \"ChatGPT\", \"OpenAI\", \"Anthropic\", \"Gemini\", \"Mistral\", \"Copilot\", \"benchmark\",\n  // Tools and workflows you use\n  \"n8n\", \"Docker\", \"GitHub\", \"Cloudflare\", \"automation\", \"workflow\", \"API\", \"SDK\", \"coding\",\n  \"developer\", \"release\", \"launch\",\n  // Startups and funding\n  \"startup\", \"startups\", \"funding\", \"round\", \"IPO\", \"acquisition\",\n  // Regulation and privacy\n  \"regulation\", \"AI Act\", \"privacy\", \"compliance\",\n];\n\nconst MINOR = [\n  \"model\", \"models\", \"tech\", \"software\", \"cloud\", \"chip\", \"chips\", \"semiconductor\", \"cybersecurity\",\n  \"security\", \"Europe\", \"European\", \"Italy\", \"Italian\", \"product\", \"update\", \"tool\", \"tools\",\n  \"data center\", \"robot\", \"robotics\",\n];\n\n// ---------- HELPERS ----------\nconst esc = (w) => w.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\");\nconst hasWord = (text, word) =>\n  new RegExp(`(^|[^\\\\p{L}\\\\p{N}])${esc(word)}(?=$|[^\\\\p{L}\\\\p{N}])`, \"iu\").test(text);\nconst anyWord = (text, list) => list.some((w) => hasWord(text, w));\n\nconst scoreKeywords = (title, desc) => {\n  const pts = (list, p) => list.reduce(\n    (s, w) => s + (hasWord(title, w) ? 2 * p : 0) + (hasWord(desc, w) ? p : 0), 0);\n  return pts(CRUCIAL, 2) + pts(MINOR, 1);\n};\n\nconst decode = (s) => s\n  .replace(/&nbsp;|&#160;/g, \" \")\n  .replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&apos;|&#8217;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\")\n  .replace(/&#\\d+;/g, \" \").replace(/&[a-z]+;/gi, \" \");\n\nconst rawOf = (v) => {\n  if (Array.isArray(v)) v = v[0];\n  if (v && typeof v === \"object\") v = v._ || v[\"#text\"] || v.text || \"\";\n  return String(v ?? \"\");\n};\n\nconst clean = (v) => decode(rawOf(v).replace(/<[^>]*>/g, \"\"))\n  .replace(/\\s+/g, \" \")\n  .trim();\n\nconst linkOf = (raw) => {\n  const first = Array.isArray(raw) ? raw[0] : raw;\n  if (first && typeof first === \"object\")\n    return String(first.href ?? first[\"@_href\"] ?? first._ ?? \"\").trim();\n  return clean(first);\n};\n\n// Every <item> (RSS) or <entry> (Atom) anywhere in the parsed XML\nfunction findItems(obj, out = []) {\n  if (!obj || typeof obj !== \"object\") return out;\n  if (Array.isArray(obj)) { obj.forEach((x) => findItems(x, out)); return out; }\n  for (const [k, v] of Object.entries(obj)) {\n    if (k === \"item\" || k === \"entry\") {\n      (Array.isArray(v) ? v : [v]).forEach((x) => x && typeof x === \"object\" && out.push(x));\n    } else {\n      findItems(v, out);\n    }\n  }\n  return out;\n}\n\n// AI Rundown: one email holds many stories. Keeps only the LATEST DEVELOPMENTS section.\nconst SPONSOR     = /^(TOGETHER WITH|PRESENTED BY)/i;\nconst NEWS_START  = /^LATEST DEVELOPMENTS/i;\nconst END_SECTION = /^(ROWAN.S CORNER|AI TRAINING|COMMUNITY AI WORKFLOW|QUICK HITS|Everything else|Highlights|Trending|How do you use AI)/i;\nconst isEmojiHeading = (l) => /^\\p{Extended_Pictographic}/u.test(l) && l.length < 140;\nconst isCaps = (l) => /^[A-Z0-9 &’'\\-—]{4,}$/.test(l);\nconst isMeta = (l) => /^(Image source|Screenshot via|Photo:|Source:)/i.test(l);\n\nfunction parseRundown(html) {\n  const text = decode(String(html || \"\")\n    .replace(/<\\/(p|div|h[1-6]|li|tr)>|<br\\s*\\/?>/gi, \"\\n\")\n    .replace(/<[^>]*>/g, \"\"));\n  const lines = text.split(\"\\n\").map((l) => l.replace(/\\s+/g, \" \").trim()).filter(Boolean);\n\n  const stories = [];\n  let inNews = false, skipNext = false, cur = null;\n\n  for (const l of lines) {\n    const bare = l.replace(/^\\p{Extended_Pictographic}\\uFE0F?\\s*/u, \"\");\n    if (NEWS_START.test(bare)) { inNews = true; cur = null; continue; }\n    if (!inNews) continue;\n    if (END_SECTION.test(bare)) { inNews = false; cur = null; continue; }\n    if (SPONSOR.test(l)) { skipNext = true; cur = null; continue; }\n    if (isEmojiHeading(l)) {\n      if (skipNext) { skipNext = false; cur = null; continue; }\n      cur = { title: bare, desc: \"\" };\n      stories.push(cur);\n      continue;\n    }\n    if (!cur || cur.desc || isCaps(l) || isMeta(l)) continue;\n    if (l.length >= 60) cur.desc = l.replace(/^The Rundown:\\s*/i, \"\");\n  }\n  return stories.filter((s) => s.title.length >= 5 && s.desc).slice(0, 6);\n}\n\n// Significant words for duplicate detection\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\nconst sigWords = (title) => new Set(\n  title.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((w) => w.length > 3 && !STOP.has(w)));\n\n// Same story = enough shared significant words relative to the shorter title\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\n// ---------- SOURCE ATTRIBUTION ----------\n// Each feed arrives as one item. Its position in the RSS Sources list gives its name.\nconst FEED_LIST = $('RSS Sources').all().map((i) => i.json);\nfunction nameOf(it) {\n  const pi = it.pairedItem;\n  const idx = Array.isArray(pi) ? pi[0]?.item : pi?.item;\n  return idx !== undefined && FEED_LIST[idx] ? FEED_LIST[idx].name : null;\n}\n\n// ---------- MEMORY (READ ONLY here; written by the Save Memory node after Telegram) ----------\nconst store = $getWorkflowStaticData(\"global\");\nconst sent = (store.sent || []).filter((m) => now - m.t < MEMORY_MS);\nconst remembered = sent.map((m) => new Set(m.words));\nconst rememberedKeys = new Set(sent.map((m) => m.key));\n\n// ---------- MAIN ----------\nconst pool = [];\nconst stats = {\n  feeds: 0, articlesSeen: 0, unattributed: 0, noTitle: 0, skippedOld: 0,\n  skippedNoise: 0, duplicateRun: 0, duplicateMemory: 0, kept: {},\n};\n\nfor (const it of $input.all()) {\n  stats.feeds++;\n  const feedName = nameOf(it);\n  if (!feedName || !SECTION_OF[feedName]) { stats.unattributed++; continue; }\n  const section = SECTION[SECTION_OF[feedName]];\n\n  for (const art of findItems(it.json)) {\n    stats.articlesSeen++;\n\n    const dateStr = clean(art.pubDate ?? art.published ?? art.updated);\n    const parsed = dateStr ? Date.parse(dateStr) : NaN;\n    if (!Number.isNaN(parsed) && now - parsed > WINDOW_MS) { stats.skippedOld++; continue; }\n    const time = Number.isNaN(parsed) ? 0 : parsed;\n\n    // One article = one story. The AI Rundown email = several stories.\n    const pieces = feedName === \"AI Rundown\"\n      ? parseRundown(rawOf(art.content) || rawOf(art.summary) || rawOf(art.description))\n          .map((s) => ({ title: clean(s.title), desc: clean(s.desc), link: \"\" }))\n      : [{\n          title: clean(art.title),\n          desc: clean(art.description ?? art.summary ?? art.content),\n          link: linkOf(art.link ?? art.guid),\n        }];\n\n    for (const p of pieces) {\n      const title = p.title;\n      if (title.length < 5) { stats.noTitle++; continue; }\n\n      const desc = p.desc;\n      const text = `${title} ${desc}`;\n      if (anyWord(text, NOISE)) { stats.skippedNoise++; continue; }\n\n      pool.push({\n        section,\n        feed: feedName,\n        title,\n        link: p.link,\n        teaser: desc.length > TEASER_LIMIT ? desc.slice(0, TEASER_LIMIT).replace(/\\s+\\S*$/, \"\") + \"...\" : desc,\n        score: scoreKeywords(title, desc),\n        time,\n        words: sigWords(title),\n        also: [],\n      });\n    }\n  }\n}\n\n// ---------- DEDUPE: best copy wins, other feeds are credited ----------\n// Order: keyword score first, then most recent.\npool.sort((a, b) => b.score - a.score || b.time - a.time);\n\nconst unique = [];\nfor (const x of pool) {\n  const key = (x.link || x.title).toLowerCase();\n\n  if (rememberedKeys.has(key) || remembered.some((r) => sameStory(r, x.words))) {\n    stats.duplicateMemory++;\n    continue;\n  }\n\n  const dup = unique.find((u) => u.key === key || sameStory(u.words, x.words));\n  if (dup) {\n    stats.duplicateRun++;\n    if (dup.feed !== x.feed && !dup.also.includes(x.feed)) dup.also.push(x.feed);\n    continue;\n  }\n\n  unique.push({ ...x, key });\n}\n\n// ---------- SELECTION: quotas per section, by score ----------\nconst stories = [];\nlet n = 0;\nfor (const sec of PRINT_ORDER) {\n  const picked = unique\n    .filter((u) => u.section === SECTION[sec])\n    .slice(0, QUOTA[sec]);\n  stats.kept[SECTION[sec]] = picked.length;\n  for (const x of picked) {\n    n++;\n    stories.push({\n      id: `s${n}`,\n      section: SECTION[sec],\n      feed: x.feed,\n      title: x.title,\n      teaser: x.teaser,\n      link: x.link,\n      also: x.also,\n      key: x.key,\n      words: [...x.words],\n    });\n  }\n}\n\n// One item per story: the loop consumes these one at a time.\nreturn stories.map((s) => ({ json: { ...s, debug: stats } }));"
-      },
+      "id": "253586d3-8b1b-49e1-a81c-f238f83259b0",
+      "name": "NewsBuilder",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         96,
         352
       ],
-      "id": "9ecd002a-62e6-4f93-80ff-1f201d0bc72e",
-      "name": "NewsBuilder"
+      "parameters": {
+        "jsCode": "// ---------- SETTINGS ----------\nconst WINDOW_MS = 36 * 60 * 60 * 1000;        // only items published in the last 36h\nconst MEMORY_MS = 5 * 24 * 60 * 60 * 1000;    // how long sent stories are remembered\nconst DUP_MIN_COMMON = 3;                     // shared significant words needed to call two titles the same story\nconst DUP_RATIO = 0.6;\nconst TEASER_LIMIT = 400;                     // RSS teaser kept as fallback\nconst now = Date.now();\n\nconst SECTION = {\n  EUROPE: \"Europe Tech & Startups\",\n  AI:     \"AI Labs & Industry\",\n  TOOLS:  \"Tools & Automation\",\n};\nconst PRINT_ORDER = [\"EUROPE\", \"AI\", \"TOOLS\"];\nconst QUOTA = { EUROPE: 4, AI: 6, TOOLS: 2 };\n\n// ---------- SOURCES: name comes from the RSS Sources node, section is fixed per name ----------\nconst SECTION_OF = {\n  \"Tech.eu\": \"EUROPE\", \"Sifted\": \"EUROPE\", \"The Next Web\": \"EUROPE\",\n  \"TechCrunch AI\": \"AI\", \"AI Rundown\": \"AI\", \"NVIDIA Blog\": \"AI\",\n  \"OpenAI\": \"AI\", \"Anthropic (mirror)\": \"AI\", \"Google DeepMind\": \"AI\",\n  \"Hacker News\": \"TOOLS\", \"n8n\": \"TOOLS\", \"Docker\": \"TOOLS\",\n};\n\n// ---------- FILTERS (carried over from DailyDigest, do not remove without asking) ----------\nconst NOISE = [\"sport\", \"sports\", \"football\", \"soccer\", \"basketball\", \"baseball\", \"tennis\", \"golf\",\n  \"cricket\", \"rugby\", \"hockey\", \"olympic\", \"olympics\", \"World Cup\", \"championship\", \"tournament\",\n  \"league\", \"Asian Games\", \"Para Games\", \"Paralympic\", \"festival\", \"concert\", \"exhibition\",\n  \"ceremony\", \"gala\", \"municipal\", \"mayor\", \"city council\", \"regional council\", \"local election\",\n  \"celebrity\", \"box office\", \"red carpet\"];\n\n// ---------- PRIORITY KEYWORDS ----------\n// Crucial = 2 points, minor = 1 point. A title match counts double.\nconst CRUCIAL = [\n  // AI models and products\n  \"AI\", \"artificial intelligence\", \"LLM\", \"agent\", \"agents\", \"open-source\", \"open source\",\n  \"Claude\", \"ChatGPT\", \"OpenAI\", \"Anthropic\", \"Gemini\", \"Mistral\", \"Copilot\", \"benchmark\",\n  // Tools and workflows you use\n  \"n8n\", \"Docker\", \"GitHub\", \"Cloudflare\", \"automation\", \"workflow\", \"API\", \"SDK\", \"coding\",\n  \"developer\", \"release\", \"launch\",\n  // Startups and funding\n  \"startup\", \"startups\", \"funding\", \"round\", \"IPO\", \"acquisition\",\n  // Regulation and privacy\n  \"regulation\", \"AI Act\", \"privacy\", \"compliance\",\n];\n\nconst MINOR = [\n  \"model\", \"models\", \"tech\", \"software\", \"cloud\", \"chip\", \"chips\", \"semiconductor\", \"cybersecurity\",\n  \"security\", \"Europe\", \"European\", \"Italy\", \"Italian\", \"product\", \"update\", \"tool\", \"tools\",\n  \"data center\", \"robot\", \"robotics\",\n];\n\n// ---------- HELPERS ----------\nconst esc = (w) => w.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\");\nconst hasWord = (text, word) =>\n  new RegExp(`(^|[^\\\\p{L}\\\\p{N}])${esc(word)}(?=$|[^\\\\p{L}\\\\p{N}])`, \"iu\").test(text);\nconst anyWord = (text, list) => list.some((w) => hasWord(text, w));\n\nconst scoreKeywords = (title, desc) => {\n  const pts = (list, p) => list.reduce(\n    (s, w) => s + (hasWord(title, w) ? 2 * p : 0) + (hasWord(desc, w) ? p : 0), 0);\n  return pts(CRUCIAL, 2) + pts(MINOR, 1);\n};\n\n// Keywords that matched (for the article store and feedback)\nconst matchedKeywords = (title, desc) => {\n  const hit = [];\n  for (const w of CRUCIAL) if ((hasWord(title, w) || hasWord(desc, w)) && !hit.includes(w)) hit.push(w);\n  for (const w of MINOR) if ((hasWord(title, w) || hasWord(desc, w)) && !hit.includes(w)) hit.push(w);\n  return hit;\n};\n\nconst decode = (s) => s\n  .replace(/&nbsp;|&#160;/g, \" \")\n  .replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&apos;|&#8217;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\")\n  .replace(/&#\\d+;/g, \" \").replace(/&[a-z]+;/gi, \" \");\n\nconst rawOf = (v) => {\n  if (Array.isArray(v)) v = v[0];\n  if (v && typeof v === \"object\") v = v._ || v[\"#text\"] || v.text || \"\";\n  return String(v ?? \"\");\n};\n\nconst clean = (v) => decode(rawOf(v).replace(/<[^>]*>/g, \"\"))\n  .replace(/\\s+/g, \" \")\n  .trim();\n\nconst linkOf = (raw) => {\n  const first = Array.isArray(raw) ? raw[0] : raw;\n  if (first && typeof first === \"object\")\n    return String(first.href ?? first[\"@_href\"] ?? first._ ?? \"\").trim();\n  return clean(first);\n};\n\n// Every <item> (RSS) or <entry> (Atom) anywhere in the parsed XML\nfunction findItems(obj, out = []) {\n  if (!obj || typeof obj !== \"object\") return out;\n  if (Array.isArray(obj)) { obj.forEach((x) => findItems(x, out)); return out; }\n  for (const [k, v] of Object.entries(obj)) {\n    if (k === \"item\" || k === \"entry\") {\n      (Array.isArray(v) ? v : [v]).forEach((x) => x && typeof x === \"object\" && out.push(x));\n    } else {\n      findItems(v, out);\n    }\n  }\n  return out;\n}\n\n// AI Rundown: one email holds many stories. Keeps only the LATEST DEVELOPMENTS section.\nconst SPONSOR     = /^(TOGETHER WITH|PRESENTED BY)/i;\nconst NEWS_START  = /^LATEST DEVELOPMENTS/i;\nconst END_SECTION = /^(ROWAN.S CORNER|AI TRAINING|COMMUNITY AI WORKFLOW|QUICK HITS|Everything else|Highlights|Trending|How do you use AI)/i;\nconst isEmojiHeading = (l) => /^\\p{Extended_Pictographic}/u.test(l) && l.length < 140;\nconst isCaps = (l) => /^[A-Z0-9 &’'\\-—]{4,}$/.test(l);\nconst isMeta = (l) => /^(Image source|Screenshot via|Photo:|Source:)/i.test(l);\n\nfunction parseRundown(html) {\n  const text = decode(String(html || \"\")\n    .replace(/<\\/(p|div|h[1-6]|li|tr)>|<br\\s*\\/?>/gi, \"\\n\")\n    .replace(/<[^>]*>/g, \"\"));\n  const lines = text.split(\"\\n\").map((l) => l.replace(/\\s+/g, \" \").trim()).filter(Boolean);\n\n  const stories = [];\n  let inNews = false, skipNext = false, cur = null;\n\n  for (const l of lines) {\n    const bare = l.replace(/^\\p{Extended_Pictographic}\\uFE0F?\\s*/u, \"\");\n    if (NEWS_START.test(bare)) { inNews = true; cur = null; continue; }\n    if (!inNews) continue;\n    if (END_SECTION.test(bare)) { inNews = false; cur = null; continue; }\n    if (SPONSOR.test(l)) { skipNext = true; cur = null; continue; }\n    if (isEmojiHeading(l)) {\n      if (skipNext) { skipNext = false; cur = null; continue; }\n      cur = { title: bare, desc: \"\" };\n      stories.push(cur);\n      continue;\n    }\n    if (!cur || cur.desc || isCaps(l) || isMeta(l)) continue;\n    if (l.length >= 60) cur.desc = l.replace(/^The Rundown:\\s*/i, \"\");\n  }\n  return stories.filter((s) => s.title.length >= 5 && s.desc).slice(0, 6);\n}\n\n// Significant words for duplicate detection\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\nconst sigWords = (title) => new Set(\n  title.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((w) => w.length > 3 && !STOP.has(w)));\n\n// Same story = enough shared significant words relative to the shorter title\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\n// ---------- SOURCE ATTRIBUTION ----------\n// Each feed arrives as one item. Its position in the RSS Sources list gives its name.\nconst FEED_LIST = $('RSS Sources').all().map((i) => i.json);\nfunction nameOf(it) {\n  const pi = it.pairedItem;\n  const idx = Array.isArray(pi) ? pi[0]?.item : pi?.item;\n  return idx !== undefined && FEED_LIST[idx] ? FEED_LIST[idx].name : null;\n}\n\n// ---------- MEMORY (READ ONLY here; from the articles store, last 5 days) ----------\nlet memoryRows = [];\ntry {\n  memoryRows = $('Load Recent Articles').all().map((i) => i.json).filter((r) => r && r.sent_at);\n} catch (e) {\n  memoryRows = [];\n}\nconst sent = memoryRows.filter((r) => now - Date.parse(r.sent_at) < MEMORY_MS);\nconst remembered = sent.map((r) => sigWords(String(r.title || \"\")));\nconst rememberedKeys = new Set(sent.map((r) => String(r.article_key || (r.url || r.title || \"\").toLowerCase())));\n\n// ---------- MAIN ----------\nconst pool = [];\nconst stats = {\n  feeds: 0, articlesSeen: 0, unattributed: 0, noTitle: 0, skippedOld: 0,\n  skippedNoise: 0, duplicateRun: 0, duplicateMemory: 0, kept: {},\n};\n\nfor (const it of $input.all()) {\n  stats.feeds++;\n  const feedName = nameOf(it);\n  if (!feedName || !SECTION_OF[feedName]) { stats.unattributed++; continue; }\n  const section = SECTION[SECTION_OF[feedName]];\n\n  for (const art of findItems(it.json)) {\n    stats.articlesSeen++;\n\n    const dateStr = clean(art.pubDate ?? art.published ?? art.updated);\n    const parsed = dateStr ? Date.parse(dateStr) : NaN;\n    if (!Number.isNaN(parsed) && now - parsed > WINDOW_MS) { stats.skippedOld++; continue; }\n    const time = Number.isNaN(parsed) ? 0 : parsed;\n\n    // One article = one story. The AI Rundown email = several stories.\n    const pieces = feedName === \"AI Rundown\"\n      ? parseRundown(rawOf(art.content) || rawOf(art.summary) || rawOf(art.description))\n          .map((s) => ({ title: clean(s.title), desc: clean(s.desc), link: \"\" }))\n      : [{\n          title: clean(art.title),\n          desc: clean(art.description ?? art.summary ?? art.content),\n          link: linkOf(art.link ?? art.guid),\n        }];\n\n    for (const p of pieces) {\n      const title = p.title;\n      if (title.length < 5) { stats.noTitle++; continue; }\n\n      const desc = p.desc;\n      const text = `${title} ${desc}`;\n      if (anyWord(text, NOISE)) { stats.skippedNoise++; continue; }\n\n      pool.push({\n        section,\n        feed: feedName,\n        title,\n        link: p.link,\n        teaser: desc.length > TEASER_LIMIT ? desc.slice(0, TEASER_LIMIT).replace(/\\s+\\S*$/, \"\") + \"...\" : desc,\n        score: scoreKeywords(title, desc),\n        kw: matchedKeywords(title, desc),\n        time,\n        words: sigWords(title),\n        also: [],\n      });\n    }\n  }\n}\n\n// ---------- DEDUPE: best copy wins, other feeds are credited ----------\n// Order: keyword score first, then most recent.\npool.sort((a, b) => b.score - a.score || b.time - a.time);\n\nconst unique = [];\nfor (const x of pool) {\n  const key = (x.link || x.title).toLowerCase();\n\n  if (rememberedKeys.has(key) || remembered.some((r) => sameStory(r, x.words))) {\n    stats.duplicateMemory++;\n    continue;\n  }\n\n  const dup = unique.find((u) => u.key === key || sameStory(u.words, x.words));\n  if (dup) {\n    stats.duplicateRun++;\n    if (dup.feed !== x.feed && !dup.also.includes(x.feed)) dup.also.push(x.feed);\n    continue;\n  }\n\n  unique.push({ ...x, key });\n}\n\n// ---------- SELECTION: quotas per section, by score ----------\nconst stories = [];\nlet n = 0;\nfor (const sec of PRINT_ORDER) {\n  const picked = unique\n    .filter((u) => u.section === SECTION[sec])\n    .slice(0, QUOTA[sec]);\n  stats.kept[SECTION[sec]] = picked.length;\n  for (const x of picked) {\n    n++;\n    stories.push({\n      id: `s${n}`,\n      section: SECTION[sec],\n      feed: x.feed,\n      title: x.title,\n      teaser: x.teaser,\n      link: x.link,\n      also: x.also,\n      key: x.key,\n      words: [...x.words],\n      score: x.score || 0,\n      tier: x.tier || 0,\n      kw: x.kw || [],\n    });\n  }\n}\n\n// One item per story: the loop consumes these one at a time.\nreturn stories.map((s) => ({ json: { ...s, debug: stats } }));"
+      }
     },
     {
-      "parameters": {
-        "jsCode": "const MAX = 3900;\nconst EMPTY = \"No relevant news in the last 36 hours.\";\n\nconst SECTIONS = [\n  { name: \"Europe Tech & Startups\", emoji: \"🇪🇺\" },\n  { name: \"AI Labs & Industry\",     emoji: \"🧠\" },\n  { name: \"Tools & Automation\",     emoji: \"🛠\" },\n];\n\nconst today = new Date().toLocaleDateString(\"en-GB\", { timeZone: \"Europe/Rome\" });\n\n// ---------- INPUTS ----------\nconst stories = $('Aggregate').first().json.data || [];\nconst raw = String($input.first().json.text ?? $input.first().json.output ?? \"\");\n\n// ---------- PARSE SUMMARIES (JSON array, id -> summary) ----------\nconst summaries = {};\nlet parseError = false;\ntry {\n  const cleaned = raw.replace(/```json|```/g, \"\").trim();\n  const arr = JSON.parse(cleaned.slice(cleaned.indexOf(\"[\"), cleaned.lastIndexOf(\"]\") + 1));\n  for (const s of arr) if (s && s.id) summaries[s.id] = String(s.summary ?? \"\").trim();\n} catch (e) {\n  parseError = true;\n}\n\n// ---------- BUILD STORY LINES ----------\nconst clean = (s) => String(s ?? \"\").replace(/[*_`#]/g, \"\").replace(/\\s+/g, \" \").trim();\nconst tag = (x) => `[${x.feed}${x.also && x.also.length ? \" + \" + x.also.join(\", \") : \"\"}]`;\n\nconst stats = { stories: stories.length, summarized: 0, teaserFallback: 0, titleOnly: 0, parseError };\n\nfunction storyText(x) {\n  let body = clean(summaries[x.id]);\n  if (body) {\n    stats.summarized++;\n  } else if (clean(x.teaser)) {\n    body = clean(x.teaser);\n    stats.teaserFallback++;\n  } else {\n    body = clean(x.title);\n    stats.titleOnly++;\n  }\n  return `${clean(x.title)}\\n${body} ${tag(x)}`;\n}\n\n// ---------- PACK INTO MESSAGES (never split a story, never exceed MAX) ----------\nconst chunks = [];\nlet cur = { text: `Tech Digest, ${today}`, stories: [] };\n\nfunction add(block, story) {\n  const joined = cur.text ? cur.text + \"\\n\\n\" + block : block;\n  if (cur.text && joined.length > MAX) {\n    chunks.push(cur);\n    cur = { text: block, stories: [] };\n  } else {\n    cur.text = joined;\n  }\n  if (story) cur.stories.push(story);\n}\n\nfor (const sec of SECTIONS) {\n  const header = `${sec.emoji} ${sec.name}`;\n  const items = stories.filter((x) => x.section === sec.name);\n\n  if (items.length === 0) {\n    add(`${header}\\n${EMPTY}`, null);\n    continue;\n  }\n  items.forEach((x, i) => {\n    const block = storyText(x);\n    add(i === 0 ? `${header}\\n${block}` : block, x);\n  });\n}\nif (cur.text) chunks.push(cur);\n\n// ---------- OUTPUT: one item per Telegram message ----------\nreturn chunks.map((c, i) => ({\n  json: {\n    message: c.text,\n    part: i + 1,\n    total: chunks.length,\n    stories: c.stories.map((x) => ({ key: x.key, words: x.words })),\n    debug: stats,\n  },\n}));"
-      },
+      "id": "e33b3714-173d-429f-ac0e-9888b7ef1989",
+      "name": "Format Check",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1520,
+        1840,
         336
       ],
-      "id": "8b0ff6f5-02f2-47bb-9f76-dedd2083fcaa",
-      "name": "Format Check"
+      "parameters": {
+        "jsCode": "const MAX = 3900;\nconst EMPTY = \"No relevant news in the last 36 hours.\";\n\nconst SECTIONS = [\n  { name: \"Europe Tech & Startups\", emoji: \"🇪🇺\" },\n  { name: \"AI Labs & Industry\",     emoji: \"🧠\" },\n  { name: \"Tools & Automation\",     emoji: \"🛠\" },\n];\n\nconst today = new Date().toLocaleDateString(\"en-GB\", { timeZone: \"Europe/Rome\" });\n\n// ---------- INPUTS ----------\nconst stories = $('Post-LLM Dedupe').first().json.data || [];\nconst raw = String($input.first().json.text ?? $input.first().json.output ?? \"\");\n\n// ---------- PARSE SUMMARIES (JSON array, id -> summary) ----------\nconst summaries = {};\nlet parseError = false;\ntry {\n  const cleaned = raw.replace(/```json|```/g, \"\").trim();\n  const arr = JSON.parse(cleaned.slice(cleaned.indexOf(\"[\"), cleaned.lastIndexOf(\"]\") + 1));\n  for (const s of arr) if (s && s.id) summaries[s.id] = String(s.summary ?? \"\").trim();\n} catch (e) {\n  parseError = true;\n}\n\n// ---------- BUILD STORY LINES ----------\nconst clean = (s) => String(s ?? \"\").replace(/[*_`#]/g, \"\").replace(/\\s+/g, \" \").trim();\nconst tag = (x) => `[${x.feed}${x.also && x.also.length ? \" + \" + x.also.join(\", \") : \"\"}]`;\n\n// HTML-safe title with a link to the source, and plain-text escaping\nconst escHtml = (s) => String(s ?? \"\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\nconst safeHref = (u) => {\n  const t = String(u || \"\").trim();\n  return /^https?:\\/\\//i.test(t) ? t.replace(/\"/g, \"%22\").replace(/&/g, \"&amp;\") : \"\";\n};\nconst titleHtml = (x) => {\n  const href = safeHref(x.link);\n  const text = escHtml(clean(x.title));\n  return href ? `<a href=\"${href}\">${text}</a>` : text;\n};\n\nconst stats = { stories: stories.length, summarized: 0, teaserFallback: 0, titleOnly: 0, parseError };\n\nfunction storyText(x) {\n  let body = clean(summaries[x.id]);\n  if (body) {\n    stats.summarized++;\n  } else if (clean(x.teaser)) {\n    body = clean(x.teaser);\n    stats.teaserFallback++;\n  } else {\n    body = clean(x.title);\n    stats.titleOnly++;\n  }\n  x._body = body;\n  return `${titleHtml(x)}\\n${escHtml(body)} ${tag(x)}`;\n}\n\n// ---------- PACK INTO MESSAGES (never split a story, never exceed MAX) ----------\nconst chunks = [];\nlet cur = { text: `Tech Digest, ${today}`, stories: [] };\n\nfunction add(block, story) {\n  const joined = cur.text ? cur.text + \"\\n\\n\" + block : block;\n  if (cur.text && joined.length > MAX) {\n    chunks.push(cur);\n    cur = { text: block, stories: [] };\n  } else {\n    cur.text = joined;\n  }\n  if (story) cur.stories.push(story);\n}\n\nlet num = 0;\nfor (const sec of SECTIONS) {\n  const header = `${sec.emoji} ${sec.name}`;\n  const items = stories.filter((x) => x.section === sec.name);\n\n  if (items.length === 0) {\n    add(`${header}\\n${EMPTY}`, null);\n    continue;\n  }\n  items.forEach((x, i) => {\n    num++;\n    x.num = num;\n    const block = `${num}. ${storyText(x)}`;\n    add(i === 0 ? `${header}\\n${block}` : block, x);\n  });\n}\nif (cur.text) chunks.push(cur);\n\n// ---------- OUTPUT: one item per Telegram message ----------\nreturn chunks.map((c, i) => ({\n  json: {\n    message: c.text,\n    part: i + 1,\n    total: chunks.length,\n    stories: c.stories.map((x) => ({\n      num: x.num,\n      id: x.id,\n      key: x.key,\n      words: x.words,\n      section: x.section,\n      feed: x.feed,\n      also: x.also || [],\n      title: clean(x.title),\n      link: x.link || \"\",\n      teaser: x.teaser || \"\",\n      summary: x._body || \"\",\n      keywords: x.kw || [],\n      score: x.score || 0,\n      tier: x.tier || 0,\n    })),\n    debug: stats,\n  },\n}));"
+      }
     },
     {
+      "id": "f26c0a86-bed6-4da3-a629-9dba1fda0461",
+      "name": "Output",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        336
+      ],
       "parameters": {
         "chatId": "={{ $json.chat_id ?? $json.message?.chat?.id ?? {{TELEGRAM_CHAT_ID}} }}",
         "text": "={{ $json.message }}",
@@ -99,23 +110,26 @@
           "parse_mode": "HTML"
         }
       },
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        1680,
-        336
-      ],
-      "id": "83c56870-a36e-4523-9bc0-8cb1987e540f",
-      "name": "Output",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "webhookId": "{{WEBHOOK_ID}}",
       "credentials": {
         "telegramApi": {
-          "id": "{{WORKFLOW_ID}}",
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
           "name": "DailyTech"
         }
       }
     },
     {
+      "id": "141ce1ac-7ef9-487a-b37e-67ca048cf83b",
+      "name": "Sources Pull",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -304,
+        352
+      ],
       "parameters": {
         "url": "={{ $json.url }}",
         "options": {
@@ -126,46 +140,49 @@
           }
         }
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        -304,
-        352
-      ],
-      "id": "116612e2-d9bb-48ef-b86d-b1b2b8fea271",
-      "name": "Sources Pull",
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     },
     {
-      "parameters": {
-        "options": {}
-      },
+      "id": "b51e59a4-1c4a-4b77-aafe-6ae2acb4b58c",
+      "name": "Loop Over Items",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
         336,
         352
       ],
-      "id": "66f29634-c17e-4bb8-823e-be719d089cc8",
-      "name": "Loop Over Items",
-      "retryOnFail": false,
-      "onError": "continueRegularOutput"
+      "parameters": {
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
     },
     {
-      "parameters": {
-        "amount": 2
-      },
+      "id": "0a9951e1-9a1a-4179-97ec-2781a6214418",
+      "name": "Wait",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
         544,
         368
       ],
-      "id": "5afb29cc-48b9-47bc-acb9-ba5df0462e00",
-      "name": "Wait",
+      "parameters": {
+        "amount": 2
+      },
       "webhookId": "{{WEBHOOK_ID}}"
     },
     {
+      "id": "97c4d170-b8d7-4c47-9d4b-677f77db5119",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        368
+      ],
       "parameters": {
         "url": "={{ $('Loop Over Items').item.json.link }}",
         "options": {
@@ -173,55 +190,53 @@
           "timeout": 10000
         }
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        720,
-        368
-      ],
-      "id": "bb4d2cc5-7d9f-4bce-be47-83f77bcd89af",
-      "name": "HTTP Request"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     },
     {
-      "parameters": {
-        "jsCode": "const story = $('Loop Over Items').item.json;\nconst raw = String($input.first().json.data ?? \"\");\n\nconst region = (raw.match(/<article[\\s\\S]*?<\\/article>/i) || [raw])[0]\n  .replace(/<(script|style|nav|footer|header|aside|figure)[\\s\\S]*?<\\/\\1>/gi, \" \");\n\nconst decode = (s) => s\n  .replace(/&nbsp;/g, \" \").replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&#8217;|&apos;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&[a-z]+;|&#\\d+;/gi, \" \");\n\nconst body = [...region.matchAll(/<p[^>]*>([\\s\\S]*?)<\\/p>/gi)]\n  .map((m) => decode(m[1].replace(/<[^>]+>/g, \" \")).replace(/\\s+/g, \" \").trim())\n  .filter((p) => p.length > 60)\n  .filter((p) => !/cookie|subscribe|iscriviti|accetta|newsletter/i.test(p))\n  .join(\"\\n\")\n  .slice(0, 4000);\n\nreturn [{ json: { ...story, body } }];"
-      },
+      "id": "3fe67e13-e2b3-4e8c-9f9c-5dd206af3655",
+      "name": "Extract Text",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         880,
         368
       ],
-      "id": "42d5275d-f5ad-48be-b81c-7bfb57ed10c0",
-      "name": "Extract Text"
+      "parameters": {
+        "jsCode": "const story = $('Loop Over Items').item.json;\nconst raw = String($input.first().json.data ?? \"\");\n\nconst region = (raw.match(/<article[\\s\\S]*?<\\/article>/i) || [raw])[0]\n  .replace(/<(script|style|nav|footer|header|aside|figure)[\\s\\S]*?<\\/\\1>/gi, \" \");\n\nconst decode = (s) => s\n  .replace(/&nbsp;/g, \" \").replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"')\n  .replace(/&#39;|&#8217;|&apos;/g, \"'\").replace(/&#8220;|&#8221;/g, '\"')\n  .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&[a-z]+;|&#\\d+;/gi, \" \");\n\nconst body = [...region.matchAll(/<p[^>]*>([\\s\\S]*?)<\\/p>/gi)]\n  .map((m) => decode(m[1].replace(/<[^>]+>/g, \" \")).replace(/\\s+/g, \" \").trim())\n  .filter((p) => p.length > 60)\n  .filter((p) => !/cookie|subscribe|iscriviti|accetta|newsletter/i.test(p))\n  .join(\"\\n\")\n  .slice(0, 4000);\n\nreturn [{ json: { ...story, body } }];"
+      }
     },
     {
-      "parameters": {
-        "aggregate": "aggregateAllItemData",
-        "options": {}
-      },
+      "id": "33076471-5052-4bcf-a96a-52dbaadec1bc",
+      "name": "Aggregate",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
       "position": [
         1088,
         336
       ],
-      "id": "992597b1-e117-4fb2-916a-eda0929f28e2",
-      "name": "Aggregate"
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      }
     },
     {
-      "parameters": {
-        "model": "gemma4:e4b",
-        "options": {}
-      },
+      "id": "d0debf76-e769-4a09-9e93-8cfd97b06ff8",
+      "name": "Ollama Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
       "typeVersion": 1,
       "position": [
-        1344,
+        1520,
         480
       ],
-      "id": "c9912754-48bb-4f79-8ca4-ff5e2d4f11f0",
-      "name": "Ollama Chat Model",
+      "parameters": {
+        "model": "qwen3.5:9b",
+        "options": {
+          "think": false
+        }
+      },
       "credentials": {
         "ollamaApi": {
           "id": "{{OLLAMA_CREDENTIAL_ID}}",
@@ -230,37 +245,1289 @@
       }
     },
     {
-      "parameters": {
-        "jsCode": "const MEMORY_MS = 5 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\n// Stories of the message that was just sent (the node name must match your canvas)\nconst format = $('Format Check').item.json;\nconst stories = format.stories || [];\n\nconst store = $getWorkflowStaticData(\"global\");\nstore.sent = (store.sent || []).filter((m) => now - m.t < MEMORY_MS);\n\nfor (const s of stories) {\n  store.sent.push({ key: s.key, words: s.words, t: now });\n}\n\nreturn [{ json: { saved: stories.length, part: format.part, total: format.total } }];"
-      },
+      "id": "d190c23e-e9d2-4cb3-98ae-9194303aa125",
+      "name": "Pre-LLM Dedupe",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1840,
+        1248,
         336
       ],
-      "id": "2cc5d5f6-2ad0-4b65-9cb1-601d6a3ca8eb",
-      "name": "Storage"
+      "parameters": {
+        "jsCode": "// PRE-LLM DEDUPE: drops a story whose title repeats a higher-ranked story.\n// Keeps the first copy (stories arrive already ordered by rank) and credits the other feed.\nconst DUP_MIN_COMMON = 3;\nconst DUP_RATIO = 0.51;\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\n\nconst sigWords = (text) => new Set(\n  String(text || \"\").toLowerCase().split(/[^\\p{L}\\p{N}]+/u)\n    .filter((w) => w.length > 3 && !STOP.has(w)));\n\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\nconst input = $input.first().json.data || [];\nconst kept = [];\nlet dropped = 0;\n\nfor (const s of input) {\n  const words = sigWords(s.title);\n  const dup = kept.find((k) => sameStory(k.wset, words));\n  if (dup) {\n    dropped++;\n    if (s.feed !== dup.feed && !dup.also.includes(s.feed)) dup.also.push(s.feed);\n    continue;\n  }\n  kept.push({ ...s, also: [...(s.also || [])], wset: words });\n}\n\nreturn [{ json: { data: kept.map(({ wset, ...rest }) => rest), dropped } }];"
+      }
+    },
+    {
+      "id": "867500dc-f214-4dbd-8955-890a62c142db",
+      "name": "Post-LLM Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        336
+      ],
+      "parameters": {
+        "jsCode": "// POST-LLM DEDUPE: compares the English summaries, drops repeats, and passes the\n// summaries on in the same format Format Check already expects (text = JSON array).\nconst DUP_MIN_COMMON = 3;\nconst DUP_RATIO = 0.51;\nconst STOP = new Set([\"the\",\"and\",\"for\",\"with\",\"from\",\"that\",\"this\",\"are\",\"was\",\"has\",\"have\",\"its\",\n  \"after\",\"over\",\"into\",\"amid\",\"says\",\"say\",\"new\",\"will\",\"how\",\"why\",\"what\",\"their\",\"about\",\n  \"una\",\"che\",\"per\",\"con\",\"del\",\"della\",\"nel\",\"dei\",\"gli\",\"sul\",\"alla\",\"sono\",\"anche\"]);\n\nconst sigWords = (text) => new Set(\n  String(text || \"\").toLowerCase().split(/[^\\p{L}\\p{N}]+/u)\n    .filter((w) => w.length > 3 && !STOP.has(w)));\n\nconst sameStory = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  let common = 0;\n  for (const w of a) if (b.has(w)) common++;\n  return common >= DUP_MIN_COMMON && common / Math.min(a.size, b.size) >= DUP_RATIO;\n};\n\nconst stories = $('Pre-LLM Dedupe').first().json.data || [];\nconst raw = String($input.first().json.text ?? $input.first().json.output ?? \"\");\n\nconst summaries = {};\ntry {\n  const cleaned = raw.replace(/```json|```/g, \"\").trim();\n  const arr = JSON.parse(cleaned.slice(cleaned.indexOf(\"[\"), cleaned.lastIndexOf(\"]\") + 1));\n  for (const s of arr) if (s && s.id) summaries[s.id] = String(s.summary ?? \"\").trim();\n} catch (e) {\n  // No usable summaries: stories fall back to teaser or title in Format Check.\n}\n\nconst kept = [];\nconst out = [];\nlet dropped = 0;\n\nfor (const s of stories) {\n  const summary = summaries[s.id] || \"\";\n  const words = sigWords(summary || s.title);\n  const dup = kept.find((k) => sameStory(k.wset, words));\n  if (dup) {\n    dropped++;\n    if (s.feed !== dup.feed && !dup.also.includes(s.feed)) dup.also.push(s.feed);\n    continue;\n  }\n  kept.push({ ...s, also: [...(s.also || [])], wset: words });\n  out.push({ id: s.id, summary });\n}\n\nreturn [{\n  json: {\n    data: kept.map(({ wset, ...rest }) => rest),\n    text: JSON.stringify(out),\n    dropped,\n  },\n}];"
+      }
+    },
+    {
+      "id": "5eb41c57-1d4c-47bb-a942-2b5ed6dc63ab",
+      "name": "Load Recent Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -432,
+        202
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{ARTICLES_TABLE_ID}}",
+          "cachedResultName": "articles"
+        },
+        "returnAll": false,
+        "limit": 300,
+        "orderBy": true,
+        "orderByColumn": "sent_at",
+        "orderByDirection": "DESC"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7c0eee6e-d35b-4ead-b61d-be852daa99ba",
+      "name": "Prepare Articles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        336
+      ],
+      "parameters": {
+        "jsCode": "// Builds one articles-table row per story from each brief message that was just sent.\nconst CATEGORY = \"tech\";\nconst MODEL = \"ollama/qwen3.5:9b\";\nconst TZ = \"Europe/Rome\";\n\nlet chunks = [];\ntry {\n  chunks = $('Format Check').all().map((i) => i.json);\n} catch (e) {\n  return [];   // another branch ran (not the brief): nothing to store\n}\nif (!chunks.length) return [];\n\nconst sentAt = new Date().toISOString();\nconst briefDate = new Date().toLocaleDateString(\"en-CA\", { timeZone: TZ });\nconst rows = [];\n\n$input.all().forEach((item, idx) => {\n  let pi = item.pairedItem;\n  if (Array.isArray(pi)) pi = pi[0];\n  const src = pi && typeof pi.item === \"number\" ? pi.item : idx;\n  const chunk = chunks[src];\n  if (!chunk || !Array.isArray(chunk.stories) || !chunk.stories.length) return;\n  const out = item.json || {};\n  const res = out.result || out;\n  const chatId = res.chat && res.chat.id !== undefined ? String(res.chat.id) : \"\";\n  const msgId = res.message_id !== undefined ? String(res.message_id) : \"\";\n  for (const s of chunk.stories) {\n    rows.push({ json: {\n      article_key: String(s.key || \"\"),\n      category: CATEGORY,\n      brief_date: briefDate,\n      section: String(s.section || \"\"),\n      title: String(s.title || \"\"),\n      url: String(s.link || \"\"),\n      source: String(s.feed || \"\"),\n      also_sources: (s.also || []).join(\", \"),\n      keywords: JSON.stringify(s.keywords || []),\n      score: Number(s.score || 0),\n      tier: Number(s.tier || 0),\n      summary: String(s.summary || \"\"),\n      model: MODEL,\n      chat_id: chatId,\n      message_id: msgId,\n      sent_at: sentAt,\n    }});\n  }\n});\n\nreturn rows;"
+      }
+    },
+    {
+      "id": "e4fb1164-b1a7-43e7-8f42-458cf3acec4f",
+      "name": "Store Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2330,
+        336
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{ARTICLES_TABLE_ID}}",
+          "cachedResultName": "articles"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "id": "article_key",
+              "displayName": "article_key",
+              "type": "string"
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "type": "string"
+            },
+            {
+              "id": "brief_date",
+              "displayName": "brief_date",
+              "type": "string"
+            },
+            {
+              "id": "section",
+              "displayName": "section",
+              "type": "string"
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "type": "string"
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "type": "string"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "also_sources",
+              "displayName": "also_sources",
+              "type": "string"
+            },
+            {
+              "id": "keywords",
+              "displayName": "keywords",
+              "type": "string"
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "type": "number"
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "type": "number"
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "type": "string"
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "type": "string"
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "type": "string"
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "type": "string"
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "article_key": "={{ $json.article_key }}",
+            "category": "={{ $json.category }}",
+            "brief_date": "={{ $json.brief_date }}",
+            "section": "={{ $json.section }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.url }}",
+            "source": "={{ $json.source }}",
+            "also_sources": "={{ $json.also_sources }}",
+            "keywords": "={{ $json.keywords }}",
+            "score": "={{ $json.score }}",
+            "tier": "={{ $json.tier }}",
+            "summary": "={{ $json.summary }}",
+            "model": "={{ $json.model }}",
+            "chat_id": "={{ $json.chat_id }}",
+            "message_id": "={{ $json.message_id }}",
+            "sent_at": "={{ $json.sent_at }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "27208593-8520-4941-8142-a88dae2fc3c7",
+      "name": "Build Rating",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2530,
+        336
+      ],
+      "parameters": {
+        "jsCode": "// Rating prompt: buttons for the top stories of this brief (up to 8). Routes to a fixed-size keyboard.\nconst LABEL = \"Daily Tech\";\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id && r.chat_id);\nif (!rows.length) return [];\nconst top = rows.slice(0, 8);\nreturn [{ json: {\n  chat_id: String(rows[0].chat_id),\n  text: \"Rate \" + LABEL + \" (\" + rows[0].brief_date + \"), stories 1-\" + top.length + \": tap 👍 or 👎.\",\n  rate: top.map((r) => ({ id: r.id })),\n  outIndex: top.length - 1,\n} }];"
+      }
+    },
+    {
+      "id": "7312617f-87a1-43f2-b6d9-a1bfe5b793ca",
+      "name": "Rating Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        1056,
+        96
+      ],
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "20384406-51ab-42eb-a662-18a735a263ca",
+      "name": "Parse Vote",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        96
+      ],
+      "parameters": {
+        "jsCode": "// Rating button press: callback_data = v1|<article row id>|<vote>\nconst out = [];\nfor (const it of $input.all()) {\n  const cq = (it.json || {}).callback_query || {};\n  const data = String(cq.data || \"\");\n  const m = data.match(/^v1\\|(\\d+)\\|(-?1)$/);\n  if (!m) continue;\n  const from = cq.from || {};\n  const msg = cq.message || {};\n  out.push({ json: {\n    query_id: String(cq.id || \"\"),\n    article_id: Number(m[1]),\n    vote: Number(m[2]),\n    user_id: String(from.id ?? \"\"),\n    username: String(from.username || from.first_name || \"\"),\n    chat_id: msg.chat ? String(msg.chat.id) : \"\",\n  } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "ee89f32d-5eed-40dc-b2c0-9b4a6fa1af5c",
+      "name": "Get Voted Article",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{ARTICLES_TABLE_ID}}",
+          "cachedResultName": "articles"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.article_id }}"
+            }
+          ]
+        },
+        "matchType": "anyCondition",
+        "returnAll": false,
+        "limit": 1
+      }
+    },
+    {
+      "id": "21e87a60-2507-43f6-8604-991740be682d",
+      "name": "Prepare Vote Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        96
+      ],
+      "parameters": {
+        "jsCode": "const v = $('Parse Vote').first().json;\nconst a = ($input.first() || {}).json || {};\nreturn [{ json: {\n  article_id: Number(v.article_id),\n  article_key: String(a.article_key || \"\"),\n  category: String(a.category || \"\"),\n  brief_date: String(a.brief_date || \"\"),\n  vote: Number(v.vote),\n  user_id: String(v.user_id || \"\"),\n  username: String(v.username || \"\"),\n  chat_id: String(v.chat_id || \"\"),\n  created_at: new Date().toISOString(),\n} }];"
+      }
+    },
+    {
+      "id": "33590941-6cfb-43c6-8275-e58b6fa8c54c",
+      "name": "Log Vote",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{VOTES_TABLE_ID}}",
+          "cachedResultName": "votes"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "id": "article_id",
+              "displayName": "article_id",
+              "type": "number"
+            },
+            {
+              "id": "article_key",
+              "displayName": "article_key",
+              "type": "string"
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "type": "string"
+            },
+            {
+              "id": "brief_date",
+              "displayName": "brief_date",
+              "type": "string"
+            },
+            {
+              "id": "vote",
+              "displayName": "vote",
+              "type": "number"
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "type": "string"
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "type": "string"
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "type": "string"
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "article_id": "={{ $json.article_id }}",
+            "article_key": "={{ $json.article_key }}",
+            "category": "={{ $json.category }}",
+            "brief_date": "={{ $json.brief_date }}",
+            "vote": "={{ $json.vote }}",
+            "user_id": "={{ $json.user_id }}",
+            "username": "={{ $json.username }}",
+            "chat_id": "={{ $json.chat_id }}",
+            "created_at": "={{ $json.created_at }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "2230def4-50f0-41f2-bfcd-aa40aabf5f91",
+      "name": "Vote Ack",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        96
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Parse Vote').first().json.query_id }}",
+        "additionalFields": {
+          "text": "={{ $('Parse Vote').first().json.vote === 1 ? 'Vote saved: 👍' : 'Vote saved: 👎' }}"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "6493f345-1533-467f-a558-9aa17219d17f",
+      "name": "Route Rating",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2750,
+        336
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 8,
+        "output": "={{ $json.outIndex }}"
+      }
+    },
+    {
+      "id": "0ca385bb-6d77-486c-a62e-132a2fcd1082",
+      "name": "Rating 1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        336
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "c6d295dc-af85-4fe6-8714-6c38787e1baf",
+      "name": "Rating 2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        446
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "16af5815-d594-4702-b7b1-56f9c1faadde",
+      "name": "Rating 3",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        556
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "a7a5b9f7-f2c7-4d11-aaa6-0eddae4dd1b9",
+      "name": "Rating 4",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        666
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "43578bf9-5fc7-4e6f-b369-17248e66bd40",
+      "name": "Rating 5",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        776
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "231dc38f-e467-4f1a-9e7b-c2bc98c62f62",
+      "name": "Rating 6",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        886
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "6 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "6 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "1fd6622b-e4b9-4c45-bf32-284ca042ec5a",
+      "name": "Rating 7",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        996
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "6 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "6 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "7 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "7 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
+    },
+    {
+      "id": "2aed7eab-23cf-45c1-bb8a-9ece3c2a122b",
+      "name": "Rating 8",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2970,
+        1106
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "1 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[0].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "2 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[1].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "3 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "3 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[2].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "4 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "4 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[3].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "5 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "5 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[4].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "6 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "6 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[5].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "7 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "7 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[6].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "8 👍",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[7].id + '|1' }}"
+                    }
+                  },
+                  {
+                    "text": "8 👎",
+                    "additionalFields": {
+                      "callback_data": "={{ 'v1|' + $json.rate[7].id + '|-1' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "{{WEBHOOK_ID}}",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "DailyTech"
+        }
+      }
     }
   ],
   "pinData": {},
   "connections": {
-    "Schedule Trigger": {
-      "main": [
-        [
-          {
-            "node": "RSS Sources",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Basic LLM Chain": {
       "main": [
         [
           {
-            "node": "Format Check",
+            "node": "Post-LLM Dedupe",
             "type": "main",
             "index": 0
           }
@@ -312,17 +1579,6 @@
         [
           {
             "node": "Output",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Output": {
-      "main": [
-        [
-          {
-            "node": "Storage",
             "type": "main",
             "index": 0
           }
@@ -395,7 +1651,7 @@
       "main": [
         [
           {
-            "node": "Basic LLM Chain",
+            "node": "Pre-LLM Dedupe",
             "type": "main",
             "index": 0
           }
@@ -412,18 +1668,219 @@
           }
         ]
       ]
+    },
+    "Pre-LLM Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post-LLM Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Format Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load Recent Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Recent Articles": {
+      "main": [
+        [
+          {
+            "node": "RSS Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output": {
+      "main": [
+        [
+          {
+            "node": "Prepare Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Articles": {
+      "main": [
+        [
+          {
+            "node": "Store Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Articles": {
+      "main": [
+        [
+          {
+            "node": "Build Rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rating Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Vote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vote": {
+      "main": [
+        [
+          {
+            "node": "Get Voted Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Voted Article": {
+      "main": [
+        [
+          {
+            "node": "Prepare Vote Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Vote Row": {
+      "main": [
+        [
+          {
+            "node": "Log Vote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Vote": {
+      "main": [
+        [
+          {
+            "node": "Vote Ack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Rating": {
+      "main": [
+        [
+          {
+            "node": "Route Rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Rating": {
+      "main": [
+        [
+          {
+            "node": "Rating 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 6",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 7",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rating 8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate",
-    "timeSavedMode": "fixed",
+    "availableInMCP": true,
     "errorWorkflow": "{{ERROR_WORKFLOW_ID}}",
     "timezone": "Europe/Rome",
-    "callerPolicy": "workflowsFromSameOwner",
-    "availableInMCP": false,
-    "timeSavedPerExecution": 30
+    "timeSavedPerExecution": 30,
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "versionId": "{{VERSION_ID}}",
   "meta": {
